@@ -1,0 +1,39 @@
+# Backend de App Billars
+
+API inicial para cuenta, consumos con Kardex y cobros por transferencia con validación visual.
+
+## Ejecución local
+
+Requiere Node.js 22.12 o posterior y PostgreSQL 17.
+
+1. Copie `.env.example` a `.env`, configure `JWT_SECRET` con al menos 32 caracteres y ajuste `DATABASE_URL`.
+2. Desde la raíz ejecute `npm install`, `npm run db:migrate`, `npm run db:seed` y `npm run dev:api`.
+3. Genere un token local con `npm run dev:token`.
+
+El seed crea estos UUID para pruebas:
+
+- establecimiento: `10000000-0000-4000-8000-000000000001`
+- administrador: `20000000-0000-4000-8000-000000000001`
+- sesión activa: `40000000-0000-4000-8000-000000000001`
+- producto: `50000000-0000-4000-8000-000000000001`
+
+## API POS
+
+Todas las rutas requieren `Authorization: Bearer <JWT>` de un `ADMIN` o `CAJERO` activo del establecimiento incluido en el token.
+
+- `GET /api/sesiones/:sessionId/cuenta`
+- `POST /api/sesiones/:sessionId/consumos` con JSON `{ "producto_id": "...", "cantidad": 1 }`
+- `POST /api/sesiones/:sessionId/pagos/transferencia` con `Idempotency-Key: <UUID>` y multipart:
+  - `pago`: JSON serializado según `paymentSchema` (`modo`, `version_cuenta`, `monto_esperado_centavos`, `verificado_visualmente`, `items` y `minutos_tiempo`).
+  - `comprobante`: JPEG, PNG o WebP. El servidor valida, limita y normaliza a JPEG.
+- `GET /api/pagos/:paymentId/comprobante`: descarga protegida; no existe directorio estático.
+
+Los importes se expresan en centavos. Un cobro `PARCIAL` nunca detiene el tiempo ni libera la mesa. Un cobro `TOTAL` fija el final facturable, incluye todo lo pendiente y libera la mesa únicamente con saldo cero.
+
+La publicación `cuenta:actualizada` usa un outbox PostgreSQL que se procesa después del commit y se emite por Socket.io a la sala aislada del establecimiento.
+
+## Pruebas
+
+`npm test --workspace backend`
+
+Las pruebas de integración usan PGlite en memoria y Supertest; no modifican PostgreSQL local ni escriben comprobantes al disco.

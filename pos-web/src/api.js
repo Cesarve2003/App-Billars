@@ -1,0 +1,88 @@
+const configuredBaseUrl = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+
+export const apiConfig = Object.freeze({ baseUrl: configuredBaseUrl });
+
+export class ApiError extends Error {
+  constructor(status, code, message, details) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+function errorMessage(status) {
+  const messages = {
+    401: 'La sesión de acceso venció o el token no es válido. Ingrese nuevamente sus credenciales.',
+    403: 'No tiene permisos para cobrar esta cuenta.',
+    409: 'La cuenta cambió o existe un conflicto. Actualice la cuenta antes de volver a cobrar.',
+    413: 'El comprobante supera el tamaño permitido por el servidor.',
+  };
+  return messages[status] ?? 'No fue posible completar la solicitud.';
+}
+
+async function parseResponse(response) {
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!contentType.includes('application/json')) return null;
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+function toApiError(status, body) {
+  const source = body?.error ?? body;
+  return new ApiError(
+    status,
+    source?.code ?? `HTTP_${status}`,
+    source?.message ?? errorMessage(status),
+    body,
+  );
+}
+
+export async function getAccount(sessionId, token, signal) {
+  const response = await fetch(`${apiConfig.baseUrl}/api/sesiones/${encodeURIComponent(sessionId)}/cuenta`, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal,
+  });
+  const body = await parseResponse(response);
+  if (!response.ok) throw toApiError(response.status, body);
+  if (!body?.cuenta) throw new ApiError(502, 'RESPUESTA_INVALIDA', 'El servidor no devolvió una cuenta válida.');
+  return body.cuenta;
+}
+
+export function submitTransfer({ sessionId, token, idempotencyKey, payment, receipt, onProgress }) {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('POST', `${apiConfig.baseUrl}/api/sesiones/${encodeURIComponent(sessionId)}/pagos/transferencia`);
+    request.setRequestHeader('Authorization', `Bearer ${token}`);
+    request.setRequestHeader('Idempotency-Key', idempotencyKey);
+    request.responseType = 'json';
+
+    request.upload.addEventListener('progress', (event) => {
+      if (event.lengthComputable) onProgress?.(Math.round((event.loaded / event.total) * 100));
+    });
+    request.addEventListener('load', () => {
+      const body = request.response ?? tryParseJson(request.responseText);
+      if (request.status >= 200 && request.status < 300) resolve(body);
+      else reject(toApiError(request.status, body));
+    });
+    request.addEventListener('error', () => reject(new ApiError(0, 'RED_INDISPONIBLE', 'No se pudo conectar con el servidor. Puede reintentar de forma segura.')));
+    request.addEventListener('abort', () => reject(new ApiError(0, 'SOLICITUD_CANCELADA', 'La solicitud fue cancelada.')));
+
+    const formData = new FormData();
+    formData.append('comprobante', receipt);
+    formData.append('pago', JSON.stringify(payment));
+    request.send(formData);
+  });
+}
+
+function tryParseJson(value) {
+  try {
+    return value ? JSON.parse(value) : null;
+  } catch {
+    return null;
+  }
+}

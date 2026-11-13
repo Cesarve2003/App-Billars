@@ -1,0 +1,15 @@
+{
+  "name": "app-billars",
+  "private": true,
+  "workspaces": ["backend", "pos-web"],
+  "scripts": {
+    "dev:api": "npm run dev --workspace backend",
+    "dev:pos": "npm run dev --workspace pos-web",
+    "db:migrate": "npm run db:migrate --workspace backend",
+    "db:seed": "npm run db:seed --workspace backend",
+    "dev:token": "npm run dev:token --workspace backend",
+    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build --workspace pos-web"
+  },
+  "engines": { "node": ">=22.12.0" }
+}

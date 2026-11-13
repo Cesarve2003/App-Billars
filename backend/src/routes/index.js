@@ -1,0 +1,38 @@
+import { Router } from 'express';
+import multer from 'multer';
+import { createAccountController } from '../controllers/cuentas.js';
+import { createConsumptionController } from '../controllers/consumos.js';
+import { createPaymentController } from '../controllers/pagos.js';
+import { AppError } from '../errors.js';
+import { authenticate, requireRoles } from '../middleware/auth.js';
+import { validateBody, validateParams } from '../middleware/validate.js';
+import {
+  consumptionSchema, paymentParamsSchema, sessionParamsSchema,
+} from '../validators/pagos.js';
+
+export function createApiRouter(dependencies) {
+  const router = Router();
+  const accounts = createAccountController(dependencies);
+  const consumptions = createConsumptionController(dependencies);
+  const payments = createPaymentController(dependencies);
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: dependencies.maxReceiptBytes, files: 1, fields: 2, fieldSize: 128 * 1024 },
+    fileFilter: (_req, file, callback) => {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
+        return callback(new AppError(415, 'TIPO_IMAGEN_INVALIDO', 'Use una imagen JPEG, PNG o WebP.'));
+      }
+      return callback(null, true);
+    },
+  });
+
+  router.use(authenticate(dependencies.pool, dependencies.jwt));
+  router.use(requireRoles('ADMIN', 'CAJERO'));
+  router.get('/sesiones/:sessionId/cuenta', validateParams(sessionParamsSchema), accounts.get);
+  router.post('/sesiones/:sessionId/consumos', validateParams(sessionParamsSchema),
+    validateBody(consumptionSchema), consumptions.post);
+  router.post('/sesiones/:sessionId/pagos/transferencia', validateParams(sessionParamsSchema),
+    upload.single('comprobante'), payments.transfer);
+  router.get('/pagos/:paymentId/comprobante', validateParams(paymentParamsSchema), payments.receipt);
+  return router;
+}

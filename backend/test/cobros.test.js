@@ -1,0 +1,195 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { PGlite } from '@electric-sql/pglite';
+import jwt from 'jsonwebtoken';
+import sharp from 'sharp';
+import request from 'supertest';
+import { createApp } from '../src/app.js';
+import { dispatchOutboxOnce } from '../src/sockets/outbox.js';
+
+const ids = {
+  tenant: '10000000-0000-4000-8000-000000000001',
+  otherTenant: '10000000-0000-4000-8000-000000000002',
+  admin: '20000000-0000-4000-8000-000000000001',
+  otherAdmin: '20000000-0000-4000-8000-000000000002',
+  table: '30000000-0000-4000-8000-000000000001',
+  session: '40000000-0000-4000-8000-000000000001',
+  product: '50000000-0000-4000-8000-000000000001',
+};
+const secret = 'secreto-de-integracion-con-mas-de-32-caracteres';
+const jwtConfig = { secret, issuer: 'test', audience: 'pos-test' };
+const migrationPath = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'db', 'migrations', '001_cobros.sql');
+
+class TestPool {
+  constructor(db) { this.db = db; }
+  query(text, params) { return this.db.query(text, params); }
+  async connect() {
+    return { query: (text, params) => this.db.query(text, params), release() {} };
+  }
+}
+
+class MemoryStorage {
+  files = new Map();
+  async save(key, buffer) {
+    if (this.files.has(key)) throw new Error('Clave duplicada.');
+    this.files.set(key, Buffer.from(buffer));
+  }
+  async read(key) {
+    const value = this.files.get(key);
+    if (!value) { const error = new Error('No existe.'); error.code = 'ENOENT'; throw error; }
+    return value;
+  }
+  async remove(key) { this.files.delete(key); }
+}
+
+function token(userId = ids.admin, tenantId = ids.tenant, role = 'ADMIN') {
+  return jwt.sign({ establecimiento_id: tenantId, rol: role }, secret, {
+    subject: userId, issuer: jwtConfig.issuer, audience: jwtConfig.audience, expiresIn: '1h',
+  });
+}
+
+async function setup() {
+  const db = new PGlite();
+  await db.exec(await readFile(migrationPath, 'utf8'));
+  await db.query(`INSERT INTO establecimientos (id,nombre) VALUES ($1,'Principal'),($2,'Otro')`, [ids.tenant, ids.otherTenant]);
+  await db.query(`INSERT INTO usuarios (id,nombre) VALUES ($1,'Admin'),($2,'Otro admin')`, [ids.admin, ids.otherAdmin]);
+  await db.query(`INSERT INTO usuarios_establecimientos (usuario_id,establecimiento_id,rol)
+    VALUES ($1,$3,'ADMIN'),($2,$4,'ADMIN')`, [ids.admin, ids.otherAdmin, ids.tenant, ids.otherTenant]);
+  await db.query(`INSERT INTO mesas (id,establecimiento_id,numero,estado) VALUES ($1,$2,1,'OCUPADA')`, [ids.table, ids.tenant]);
+  await db.query(`INSERT INTO sesiones_juego
+    (id,establecimiento_id,mesa_id,hora_inicio,tarifa_hora_centavos)
+    VALUES ($1,$2,$3,NOW() - INTERVAL '10 minutes',600)`, [ids.session, ids.tenant, ids.table]);
+  await db.query(`INSERT INTO productos
+    (id,establecimiento_id,nombre,precio_centavos,costo_unitario_centavos,stock)
+    VALUES ($1,$2,'Agua',150,80,2)`, [ids.product, ids.tenant]);
+  const pool = new TestPool(db);
+  const storage = new MemoryStorage();
+  const app = createApp({
+    pool, storage, jwt: jwtConfig, maxReceiptBytes: 1024 * 1024,
+    origin: 'http://localhost:5173', rateLimit: false,
+  });
+  const image = await sharp({ create: { width: 30, height: 30, channels: 3, background: '#eee' } }).png().toBuffer();
+  return { db, pool, storage, app, image };
+}
+
+async function getAccount(app) {
+  const response = await request(app).get(`/api/sesiones/${ids.session}/cuenta`)
+    .set('Authorization', `Bearer ${token()}`).expect(200);
+  return response.body.cuenta;
+}
+
+function addConsumption(context, quantity = 1) {
+  return request(context.app).post(`/api/sesiones/${ids.session}/consumos`)
+    .set('Authorization', `Bearer ${token()}`)
+    .send({ producto_id: ids.product, cantidad: quantity });
+}
+
+function transfer(context, data, key) {
+  return request(context.app).post(`/api/sesiones/${ids.session}/pagos/transferencia`)
+    .set('Authorization', `Bearer ${token()}`)
+    .set('Idempotency-Key', key)
+    .field('pago', JSON.stringify(data))
+    .attach('comprobante', context.image, { filename: 'captura.png', contentType: 'image/png' });
+}
+
+test('aísla las cuentas por establecimiento y exige membresía JWT activa', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await request(context.app).get(`/api/sesiones/${ids.session}/cuenta`).expect(401);
+  await request(context.app).get(`/api/sesiones/${ids.session}/cuenta`)
+    .set('Authorization', `Bearer ${token(ids.otherAdmin, ids.otherTenant)}`)
+    .expect(404)
+    .expect(({ body }) => assert.equal(body.error.code, 'SESION_NO_ENCONTRADA'));
+});
+
+test('registra consumo, stock y Kardex en una sola transacción', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const response = await addConsumption(context).expect(201);
+  assert.equal(response.body.stock_actual, 1);
+  assert.equal(response.body.cuenta.consumos[0].saldo_centavos, 150);
+  const product = await context.db.query('SELECT stock FROM productos WHERE id=$1', [ids.product]);
+  const kardex = await context.db.query('SELECT cantidad,saldo_anterior,saldo_nuevo FROM kardex_movimientos');
+  assert.equal(product.rows[0].stock, 1);
+  assert.deepEqual(kardex.rows[0], { cantidad: -1, saldo_anterior: 2, saldo_nuevo: 1 });
+
+  await addConsumption(context, 2).expect(409);
+  assert.equal((await context.db.query('SELECT count(*)::int AS total FROM detalle_consumos')).rows[0].total, 1);
+  assert.equal((await context.db.query('SELECT stock FROM productos WHERE id=$1', [ids.product])).rows[0].stock, 1);
+});
+
+test('el parcial es idempotente, no toca stock y no libera la mesa', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const consumption = await addConsumption(context).expect(201);
+  const account = consumption.body.cuenta;
+  const data = {
+    modo: 'PARCIAL', version_cuenta: account.version, monto_esperado_centavos: 150,
+    verificado_visualmente: true, minutos_tiempo: 0,
+    items: [{ consumo_id: account.consumos[0].id, cantidad: 1 }],
+  };
+  const key = '60000000-0000-4000-8000-000000000001';
+  const first = await transfer(context, data, key).expect(201);
+  assert.equal(first.body.repetido, false);
+  assert.equal(first.body.cuenta.estado_sesion, 'ACTIVA');
+  assert.equal(first.body.cuenta.estado_mesa, 'OCUPADA');
+  assert.equal(first.body.cuenta.consumos[0].cantidad_pagada, 1);
+  assert.equal((await context.db.query('SELECT stock FROM productos WHERE id=$1', [ids.product])).rows[0].stock, 1);
+
+  const retry = await transfer(context, data, key).expect(200);
+  assert.equal(retry.body.repetido, true);
+  assert.equal(retry.body.pago_id, first.body.pago_id);
+  assert.equal((await context.db.query('SELECT count(*)::int AS total FROM transacciones_pago')).rows[0].total, 1);
+  assert.equal(context.storage.files.size, 1);
+});
+
+test('TOTAL fija hora, cubre pendientes, libera y protege el comprobante', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await addConsumption(context).expect(201);
+  const account = await getAccount(context.app);
+  const payment = await transfer(context, {
+    modo: 'TOTAL', version_cuenta: account.version,
+    monto_esperado_centavos: account.saldo_centavos,
+    verificado_visualmente: true, minutos_tiempo: 0, items: [],
+  }, '60000000-0000-4000-8000-000000000002').expect(201);
+  assert.equal(payment.body.cuenta.saldo_centavos, 0);
+  assert.equal(payment.body.cuenta.estado_sesion, 'FINALIZADA');
+  assert.equal(payment.body.cuenta.estado_mesa, 'DISPONIBLE');
+  assert.ok(payment.body.cuenta.hora_fin_facturable);
+
+  const url = payment.body.comprobante_img_url;
+  await request(context.app).get(url)
+    .set('Authorization', `Bearer ${token(ids.otherAdmin, ids.otherTenant)}`).expect(404);
+  const receipt = await request(context.app).get(url)
+    .set('Authorization', `Bearer ${token()}`).expect(200).expect('Content-Type', 'image/jpeg');
+  assert.ok(receipt.body.length > 0);
+});
+
+test('rechaza evidencia falsa y despacha eventos persistidos', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const account = await getAccount(context.app);
+  await request(context.app).post(`/api/sesiones/${ids.session}/pagos/transferencia`)
+    .set('Authorization', `Bearer ${token()}`)
+    .set('Idempotency-Key', '60000000-0000-4000-8000-000000000003')
+    .field('pago', JSON.stringify({
+      modo: 'TOTAL', version_cuenta: account.version,
+      monto_esperado_centavos: account.saldo_centavos,
+      verificado_visualmente: true, minutos_tiempo: 0, items: [],
+    }))
+    .attach('comprobante', Buffer.from('no es imagen'), { filename: 'captura.jpg', contentType: 'image/jpeg' })
+    .expect(415);
+  assert.equal((await context.db.query('SELECT count(*)::int AS total FROM transacciones_pago')).rows[0].total, 0);
+
+  await addConsumption(context).expect(201);
+  const emitted = [];
+  const io = { to: (room) => ({ emit: (event, payload) => emitted.push({ room, event, payload }) }) };
+  assert.equal(await dispatchOutboxOnce(context.pool, io), 1);
+  assert.equal(emitted[0].room, `establecimiento:${ids.tenant}`);
+  assert.equal(emitted[0].event, 'cuenta:actualizada');
+  assert.equal((await context.db.query('SELECT count(*)::int AS total FROM eventos_pendientes WHERE enviado_en IS NULL')).rows[0].total, 0);
+});

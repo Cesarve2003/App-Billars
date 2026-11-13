@@ -1,0 +1,35 @@
+import { createServer } from 'node:http';
+import { Server } from 'socket.io';
+import { createApp } from './app.js';
+import { config } from './config.js';
+import { pool } from './db/pool.js';
+import { configureSockets } from './sockets/index.js';
+import { startOutboxDispatcher } from './sockets/outbox.js';
+import { LocalReceiptStorage } from './storage/local.js';
+
+const jwtConfig = { secret: config.jwtSecret, issuer: config.jwtIssuer, audience: config.jwtAudience };
+const dependencies = {
+  pool,
+  jwt: jwtConfig,
+  storage: new LocalReceiptStorage(config.uploadDir),
+  maxReceiptBytes: config.maxReceiptBytes,
+  origin: config.origin,
+};
+const app = createApp(dependencies);
+const server = createServer(app);
+const io = new Server(server, { cors: { origin: config.origin, methods: ['GET', 'POST'] } });
+configureSockets(io, pool, jwtConfig);
+const stopDispatcher = startOutboxDispatcher(pool, io);
+
+server.listen(config.port, () => console.log(`API de App Billars escuchando en el puerto ${config.port}.`));
+
+async function shutdown() {
+  stopDispatcher();
+  io.close();
+  server.close(async () => {
+    await pool.end();
+    process.exit(0);
+  });
+}
+process.once('SIGINT', shutdown);
+process.once('SIGTERM', shutdown);
