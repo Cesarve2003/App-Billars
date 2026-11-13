@@ -1,6 +1,7 @@
-import { formatMoney } from '../payment.js';
+import { formatDuration, formatMoney } from '../payment.js';
 
 export default function AccountView({ account }) {
+  const duration = formatDuration(account.segundos_facturables);
   return (
     <section className="card account-card" aria-labelledby="account-title">
       <div className="section-heading">
@@ -15,7 +16,8 @@ export default function AccountView({ account }) {
 
       <dl className="metrics">
         <div><dt>Saldo pendiente</dt><dd>{formatMoney(account.saldo_centavos)}</dd></div>
-        <div><dt>Tiempo pendiente</dt><dd>{account.minutos_pendientes} min</dd></div>
+        <div><dt>Tiempo facturable</dt><dd>{duration}</dd></div>
+        <div><dt>Saldo de tiempo</dt><dd>{formatMoney(account.tiempo_saldo_centavos)}</dd></div>
         <div><dt>Tarifa por hora</dt><dd>{formatMoney(account.tarifa_hora_centavos)}</dd></div>
       </dl>
 

@@ -18,12 +18,12 @@ describe('PaymentForm', () => {
     expect(screen.getByAltText('Vista previa del comprobante')).toBeInTheDocument();
   });
 
-  it('permite seleccionar minutos y unidades para un pago parcial', async () => {
+  it('permite asignar un monto de tiempo y unidades para un pago parcial', async () => {
     const user = userEvent.setup();
     render(<PaymentForm account={account} token="jwt" sessionId={account.sesion_id} onPaid={vi.fn()} />);
     await user.click(screen.getByRole('radio', { name: /parcial/i }));
-    await user.clear(screen.getByLabelText('Minutos de tiempo'));
-    await user.type(screen.getByLabelText('Minutos de tiempo'), '5');
+    await user.clear(screen.getByLabelText('Monto de tiempo'));
+    await user.type(screen.getByLabelText('Monto de tiempo'), '0.50');
     await user.clear(screen.getByLabelText('Cantidad de Agua'));
     await user.type(screen.getByLabelText('Cantidad de Agua'), '2');
     expect(screen.getByText(/monto esperado/i).nextElementSibling).toHaveTextContent(/5,50/);

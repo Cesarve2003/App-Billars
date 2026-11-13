@@ -1,7 +1,7 @@
 # Levantamiento de requisitos — respuestas del negocio
 
-Última actualización: 2026-11-12.
-Estado: en curso. No reanudar decisiones definitivas de implementación hasta completar los bloques.
+Última actualización: 2026-11-13.
+Estado: levantamiento general completado; base aprobada para iniciar construcción.
 
 ## Datos ya confirmados anteriormente
 

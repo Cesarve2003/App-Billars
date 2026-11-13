@@ -1,0 +1,18 @@
+import { z } from 'zod';
+
+const optionalText = (max) => z.string().trim().max(max).nullable().optional();
+
+export const establishmentConfigurationSchema = z.object({
+  nombre: z.string().trim().min(2).max(120).optional(),
+  direccion: optionalText(240),
+  telefono: optionalText(40),
+  correo: z.email().max(160).nullable().optional(),
+  redes: z.record(z.string().max(40), z.url().max(500)).refine(
+    (value) => Object.keys(value).length <= 10,
+    { message: 'No registre más de 10 redes sociales.' },
+  ).optional(),
+  moneda: z.string().regex(/^[A-Z]{3}$/).optional(),
+  zona_horaria: z.string().trim().min(1).max(80).optional(),
+  tarifa_hora_centavos: z.number().int().min(1).max(1000000).optional(),
+  abierto: z.boolean().optional(),
+}).strict().refine((input) => Object.keys(input).length > 0, { message: 'Incluya al menos un cambio.' });

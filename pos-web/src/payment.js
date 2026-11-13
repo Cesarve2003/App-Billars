@@ -3,29 +3,33 @@ export const formatMoney = (cents) => new Intl.NumberFormat('es-EC', {
   currency: 'USD',
 }).format((Number(cents) || 0) / 100);
 
-export function timeCost(minutes, hourlyRateCents) {
-  return Math.floor((minutes * hourlyRateCents + 30) / 60);
+export function formatDuration(totalSeconds) {
+  const seconds = Math.max(0, Number.parseInt(totalSeconds, 10) || 0);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remainder = seconds % 60;
+  return [hours, minutes, remainder].map((value) => String(value).padStart(2, '0')).join(':');
 }
 
-export function calculateSelectedAmount(account, mode, selectedItems, selectedMinutes) {
+export function timeCost(seconds, hourlyRateCents) {
+  return Math.floor((seconds * hourlyRateCents + 1800) / 3600);
+}
+
+export function calculateSelectedAmount(account, mode, selectedItems, selectedTimeCents) {
   if (mode === 'TOTAL') return account.saldo_centavos;
-  const from = account.minutos_pagados;
-  const to = from + selectedMinutes;
-  const timeAmount = timeCost(to, account.tarifa_hora_centavos)
-    - timeCost(from, account.tarifa_hora_centavos);
   const productsAmount = account.consumos.reduce((total, consumption) => (
     total + (selectedItems[consumption.id] ?? 0) * consumption.precio_unitario_centavos
   ), 0);
-  return timeAmount + productsAmount;
+  return selectedTimeCents + productsAmount;
 }
 
-export function buildPayment(account, mode, selectedItems, selectedMinutes, playerId) {
+export function buildPayment(account, mode, selectedItems, selectedTimeCents, playerId) {
   const payment = {
     modo: mode,
     version_cuenta: account.version,
-    monto_esperado_centavos: calculateSelectedAmount(account, mode, selectedItems, selectedMinutes),
+    monto_esperado_centavos: calculateSelectedAmount(account, mode, selectedItems, selectedTimeCents),
     verificado_visualmente: true,
-    minutos_tiempo: mode === 'PARCIAL' ? selectedMinutes : 0,
+    monto_tiempo_centavos: mode === 'PARCIAL' ? selectedTimeCents : 0,
     items: mode === 'PARCIAL'
       ? account.consumos.flatMap((consumption) => {
         const quantity = selectedItems[consumption.id] ?? 0;

@@ -56,7 +56,7 @@ export default function App() {
     <div className="app-shell">
       <header className="topbar">
         <a className="brand" href="#main" aria-label="App Billars, ir al contenido">
-          <span className="brand-mark">AB</span>
+          <img className="brand-logo" src="/logo.png" alt="" />
           <span><strong>App Billars</strong><small>POS · Cobros</small></span>
         </a>
         <span className="api-indicator">API: {apiConfig.baseUrl || 'proxy local'}</span>

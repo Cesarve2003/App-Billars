@@ -1,13 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { assert } from '../errors.js';
 import { findSession, findConsumptions } from '../models/cuentas.js';
-import { accountSnapshot, timeCost } from './cuentas.js';
+import { accountSnapshot } from './cuentas.js';
 
 export function requestHash(sessionId, input, imageHash) {
   return createHash('sha256').update(JSON.stringify({
     sessionId, modo: input.modo, version: input.version_cuenta,
     monto: input.monto_esperado_centavos, jugador: input.jugador_id ?? null,
-    minutos: input.minutos_tiempo, verificado: input.verificado_visualmente,
+    montoTiempo: input.monto_tiempo_centavos, verificado: input.verificado_visualmente,
     items: [...input.items].sort((a, b) => a.consumo_id.localeCompare(b.consumo_id)),
     imageHash,
   })).digest('hex');
@@ -47,8 +47,10 @@ export async function registerTransfer(pool, storage, { actor, sessionId, input,
     }
     const now = clock();
     const account = accountSnapshot(session, consumptions, now);
-    const minutes = input.modo === 'TOTAL' ? account.minutos_pendientes : input.minutos_tiempo;
-    assert(minutes <= account.minutos_pendientes, 409, 'TIEMPO_EXCEDIDO', 'No puede cobrar tiempo futuro o ya pagado.');
+    const timeAmount = input.modo === 'TOTAL'
+      ? account.tiempo_saldo_centavos : input.monto_tiempo_centavos;
+    assert(timeAmount <= account.tiempo_saldo_centavos, 409, 'TIEMPO_EXCEDIDO',
+      'El monto de tiempo supera el saldo facturable pendiente.');
     const selected = input.modo === 'TOTAL'
       ? consumptions.filter((row) => row.cantidad > row.cantidad_pagada)
         .map((row) => ({ consumo_id: row.id, cantidad: row.cantidad - row.cantidad_pagada }))
@@ -59,9 +61,6 @@ export async function registerTransfer(pool, storage, { actor, sessionId, input,
         409, 'CONSUMO_NO_DISPONIBLE', 'Las unidades seleccionadas no están pendientes en esta mesa.');
       return { ...item, monto: item.cantidad * consumption.precio_unitario_centavos };
     });
-    const from = session.minutos_pagados;
-    const to = from + minutes;
-    const timeAmount = timeCost(to, session.tarifa_hora_centavos) - timeCost(from, session.tarifa_hora_centavos);
     const amount = timeAmount + details.reduce((sum, item) => sum + item.monto, 0);
     assert(amount > 0 && amount <= 1000000000, 400, 'IMPORTE_INVALIDO', 'El pago debe tener un importe positivo válido.');
     assert(amount === input.monto_esperado_centavos, 409, 'IMPORTE_CAMBIO',
@@ -87,19 +86,19 @@ export async function registerTransfer(pool, storage, { actor, sessionId, input,
         WHERE id=$2 AND sesion_id=$3 AND establecimiento_id=$4`,
       [item.cantidad, item.consumo_id, sessionId, actor.tenantId]);
     }
-    if (minutes) {
+    if (timeAmount) {
       await client.query(`INSERT INTO pagos_detalle
-        (id,pago_id,sesion_id,establecimiento_id,tipo,desde_minuto,hasta_minuto,monto_centavos)
-        VALUES ($1,$2,$3,$4,'TIEMPO',$5,$6,$7)`,
-      [randomUUID(), paymentId, sessionId, actor.tenantId, from, to, timeAmount]);
+        (id,pago_id,sesion_id,establecimiento_id,tipo,monto_centavos)
+        VALUES ($1,$2,$3,$4,'TIEMPO',$5)`,
+      [randomUUID(), paymentId, sessionId, actor.tenantId, timeAmount]);
     }
     // PARCIAL nunca detiene el reloj ni libera la mesa, incluso con saldo momentáneo cero.
     const close = input.modo === 'TOTAL';
-    await client.query(`UPDATE sesiones_juego SET minutos_pagados=$1, version=version+1,
+    await client.query(`UPDATE sesiones_juego SET tiempo_pagado_centavos=tiempo_pagado_centavos+$1, version=version+1,
       estado=CASE WHEN $2 THEN 'FINALIZADA' ELSE estado END,
       hora_fin_facturable=CASE WHEN $2 THEN COALESCE(hora_fin_facturable,$3) ELSE hora_fin_facturable END,
       hora_cierre=CASE WHEN $2 THEN $3 ELSE hora_cierre END
-      WHERE id=$4 AND establecimiento_id=$5`, [to, close, now, sessionId, actor.tenantId]);
+      WHERE id=$4 AND establecimiento_id=$5`, [timeAmount, close, now, sessionId, actor.tenantId]);
     if (close) {
       await client.query("UPDATE mesas SET estado='DISPONIBLE' WHERE id=$1 AND establecimiento_id=$2",
         [session.mesa_id, actor.tenantId]);

@@ -4,7 +4,17 @@ Plataforma multiestablecimiento para gestionar mesas de billar, tiempo de juego,
 
 ## Estado actual
 
-La implementación comenzó por un corte vertical del módulo de cobro y validación visual de transferencias. Este corte incluye el esquema PostgreSQL, API Express y una interfaz React del POS. No representa todavía la aplicación completa ni un módulo cerrado para producción.
+Construcción formal iniciada desde F0/M01. Existe un corte vertical anterior de cobros que se está adaptando a los requisitos finales; no representa todavía un módulo cerrado para producción.
+
+Implementado y probado actualmente:
+
+- Base Git local en rama `main`.
+- API Express con aislamiento por establecimiento y roles ADMIN/CAJERO.
+- Configuración del establecimiento y tarifa editable solo por ADMIN, con auditoría.
+- Cálculo de tiempo exacto en segundos y redondeo monetario `half-up` al centavo.
+- Split Bill del tiempo por monto monetario libre.
+- Catálogo/consumo/Kardex y corte de cobro anterior como base evolutiva.
+- Tema visual Dark Luxury y contrato reemplazable `pos-web/public/logo.png`.
 
 ## Aplicaciones
 
@@ -18,8 +28,8 @@ La implementación comenzó por un corte vertical del módulo de cobro y validac
 1. El consumo descuenta inventario y crea Kardex cuando se agrega a la mesa.
 2. El pago no descuenta inventario nuevamente.
 3. Un pago parcial cubre productos o tiempo seleccionados, pero mantiene la sesión y mesa activas.
-4. Un pago total fija el final facturable y libera la mesa solo si no queda saldo.
-5. La fotografía sirve como respaldo; el cajero confirma que verificó visualmente la acreditación bancaria.
+4. La mesa solo se libera al cerrar la sesión y quedar el 100 % de la cuenta saldada.
+5. La transferencia final tendrá estado pendiente, número único obligatorio, imagen opcional y aprobación de ADMIN/CAJERO. El corte anterior de validación inmediata aún está en migración.
 
 ## Desarrollo local
 

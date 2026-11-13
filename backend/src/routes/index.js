@@ -3,18 +3,21 @@ import multer from 'multer';
 import { createAccountController } from '../controllers/cuentas.js';
 import { createConsumptionController } from '../controllers/consumos.js';
 import { createPaymentController } from '../controllers/pagos.js';
+import { createConfigurationController } from '../controllers/configuracion.js';
 import { AppError } from '../errors.js';
 import { authenticate, requireRoles } from '../middleware/auth.js';
 import { validateBody, validateParams } from '../middleware/validate.js';
 import {
   consumptionSchema, paymentParamsSchema, sessionParamsSchema,
 } from '../validators/pagos.js';
+import { establishmentConfigurationSchema } from '../validators/configuracion.js';
 
 export function createApiRouter(dependencies) {
   const router = Router();
   const accounts = createAccountController(dependencies);
   const consumptions = createConsumptionController(dependencies);
   const payments = createPaymentController(dependencies);
+  const configuration = createConfigurationController(dependencies);
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: dependencies.maxReceiptBytes, files: 1, fields: 2, fieldSize: 128 * 1024 },
@@ -28,6 +31,9 @@ export function createApiRouter(dependencies) {
 
   router.use(authenticate(dependencies.pool, dependencies.jwt));
   router.use(requireRoles('ADMIN', 'CAJERO'));
+  router.get('/configuracion/establecimiento', configuration.getEstablishment);
+  router.patch('/configuracion/establecimiento', requireRoles('ADMIN'),
+    validateBody(establishmentConfigurationSchema), configuration.patchEstablishment);
   router.get('/sesiones/:sessionId/cuenta', validateParams(sessionParamsSchema), accounts.get);
   router.post('/sesiones/:sessionId/consumos', validateParams(sessionParamsSchema),
     validateBody(consumptionSchema), consumptions.post);

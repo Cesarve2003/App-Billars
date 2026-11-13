@@ -24,7 +24,7 @@ Todas las rutas requieren `Authorization: Bearer <JWT>` de un `ADMIN` o `CAJERO`
 - `GET /api/sesiones/:sessionId/cuenta`
 - `POST /api/sesiones/:sessionId/consumos` con JSON `{ "producto_id": "...", "cantidad": 1 }`
 - `POST /api/sesiones/:sessionId/pagos/transferencia` con `Idempotency-Key: <UUID>` y multipart:
-  - `pago`: JSON serializado según `paymentSchema` (`modo`, `version_cuenta`, `monto_esperado_centavos`, `verificado_visualmente`, `items` y `minutos_tiempo`).
+  - `pago`: JSON serializado según `paymentSchema` (`modo`, `version_cuenta`, `monto_esperado_centavos`, `verificado_visualmente`, `items` y `monto_tiempo_centavos`).
   - `comprobante`: JPEG, PNG o WebP. El servidor valida, limita y normaliza a JPEG.
 - `GET /api/pagos/:paymentId/comprobante`: descarga protegida; no existe directorio estático.
 

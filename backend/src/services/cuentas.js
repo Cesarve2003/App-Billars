@@ -1,21 +1,23 @@
 import { findSession, findConsumptions } from '../models/cuentas.js';
 import { assert } from '../errors.js';
 
-// Redondeo provisional explícito: minuto iniciado, importe acumulado al centavo.
-// Diferenciar acumulados conserva el total exacto al dividir el tiempo.
-export function timeCost(minutes, rate) {
-  const value = Math.floor((minutes * rate + 30) / 60);
-  assert(Number.isSafeInteger(value) && value <= 1000000000, 409, 'LIMITE_IMPORTE', 'Importe fuera del límite permitido.');
-  return value;
+// Tiempo exacto en segundos y redondeo monetario half-up al centavo.
+export function timeCost(seconds, hourlyRateCents) {
+  assert(Number.isSafeInteger(seconds) && seconds >= 0 && Number.isSafeInteger(hourlyRateCents)
+    && hourlyRateCents >= 0, 409, 'TIEMPO_INVALIDO', 'La duración o tarifa requiere revisión administrativa.');
+  const value = (BigInt(seconds) * BigInt(hourlyRateCents) + 1800n) / 3600n;
+  assert(value <= 1000000000n, 409, 'LIMITE_IMPORTE', 'Importe fuera del límite permitido.');
+  return Number(value);
 }
 
 export function accountSnapshot(session, consumptions, now = new Date()) {
   const end = new Date(session.hora_fin_facturable ?? now);
-  const minutes = Math.max(0, Math.ceil((end - new Date(session.hora_inicio)) / 60000));
-  assert(minutes <= 525600 && minutes >= session.minutos_pagados,
-    409, 'TIEMPO_INVALIDO', 'La duración requiere revisión administrativa.');
-  const timeTotal = timeCost(minutes, session.tarifa_hora_centavos);
-  const timePaid = timeCost(session.minutos_pagados, session.tarifa_hora_centavos);
+  const seconds = Math.max(0, Math.floor((end - new Date(session.hora_inicio)) / 1000));
+  assert(seconds <= 31536000, 409, 'TIEMPO_INVALIDO', 'La duración requiere revisión administrativa.');
+  const timeTotal = timeCost(seconds, session.tarifa_hora_centavos);
+  const timePaid = Number(session.tiempo_pagado_centavos);
+  assert(Number.isSafeInteger(timePaid) && timePaid >= 0 && timePaid <= timeTotal,
+    409, 'TIEMPO_PAGADO_INVALIDO', 'El tiempo pagado supera el tiempo facturable.');
   const items = consumptions.map((row) => ({
     id: row.id, nombre: row.nombre_producto, cantidad: row.cantidad,
     cantidad_pagada: row.cantidad_pagada, pendiente: row.cantidad - row.cantidad_pagada,
@@ -31,8 +33,7 @@ export function accountSnapshot(session, consumptions, now = new Date()) {
     hora_servidor: now.toISOString(), hora_inicio: new Date(session.hora_inicio).toISOString(),
     hora_fin_facturable: session.hora_fin_facturable ? new Date(session.hora_fin_facturable).toISOString() : null,
     tarifa_hora_centavos: session.tarifa_hora_centavos,
-    minutos_facturables: minutes, minutos_pagados: session.minutos_pagados,
-    minutos_pendientes: minutes - session.minutos_pagados,
+    segundos_facturables: seconds, tiempo_pagado_centavos: timePaid,
     tiempo_saldo_centavos: timeTotal - timePaid,
     total_centavos: total, saldo_centavos: balance, consumos: items,
   };

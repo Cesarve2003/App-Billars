@@ -8,12 +8,14 @@ import jwt from 'jsonwebtoken';
 import sharp from 'sharp';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { timeCost } from '../src/services/cuentas.js';
 import { dispatchOutboxOnce } from '../src/sockets/outbox.js';
 
 const ids = {
   tenant: '10000000-0000-4000-8000-000000000001',
   otherTenant: '10000000-0000-4000-8000-000000000002',
   admin: '20000000-0000-4000-8000-000000000001',
+  cashier: '20000000-0000-4000-8000-000000000003',
   otherAdmin: '20000000-0000-4000-8000-000000000002',
   table: '30000000-0000-4000-8000-000000000001',
   session: '40000000-0000-4000-8000-000000000001',
@@ -55,9 +57,11 @@ async function setup() {
   const db = new PGlite();
   await db.exec(await readFile(migrationPath, 'utf8'));
   await db.query(`INSERT INTO establecimientos (id,nombre) VALUES ($1,'Principal'),($2,'Otro')`, [ids.tenant, ids.otherTenant]);
-  await db.query(`INSERT INTO usuarios (id,nombre) VALUES ($1,'Admin'),($2,'Otro admin')`, [ids.admin, ids.otherAdmin]);
+  await db.query(`INSERT INTO usuarios (id,nombre) VALUES ($1,'Admin'),($2,'Otro admin'),($3,'Cajero')`,
+    [ids.admin, ids.otherAdmin, ids.cashier]);
   await db.query(`INSERT INTO usuarios_establecimientos (usuario_id,establecimiento_id,rol)
-    VALUES ($1,$3,'ADMIN'),($2,$4,'ADMIN')`, [ids.admin, ids.otherAdmin, ids.tenant, ids.otherTenant]);
+    VALUES ($1,$3,'ADMIN'),($2,$4,'ADMIN'),($5,$3,'CAJERO')`,
+  [ids.admin, ids.otherAdmin, ids.tenant, ids.otherTenant, ids.cashier]);
   await db.query(`INSERT INTO mesas (id,establecimiento_id,numero,estado) VALUES ($1,$2,1,'OCUPADA')`, [ids.table, ids.tenant]);
   await db.query(`INSERT INTO sesiones_juego
     (id,establecimiento_id,mesa_id,hora_inicio,tarifa_hora_centavos)
@@ -95,6 +99,35 @@ function transfer(context, data, key) {
     .attach('comprobante', context.image, { filename: 'captura.png', contentType: 'image/png' });
 }
 
+test('calcula segundos exactos con redondeo monetario half-up', () => {
+  assert.equal(timeCost(17, 100), 0);
+  assert.equal(timeCost(18, 100), 1);
+  assert.equal(timeCost(3600, 600), 600);
+});
+
+test('ADMIN configura establecimiento y tarifa con auditoría; CAJERO no puede editar', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await request(context.app).patch('/api/configuracion/establecimiento')
+    .set('Authorization', `Bearer ${token(ids.cashier, ids.tenant, 'CAJERO')}`)
+    .send({ tarifa_hora_centavos: 900 }).expect(403);
+
+  const response = await request(context.app).patch('/api/configuracion/establecimiento')
+    .set('Authorization', `Bearer ${token()}`)
+    .send({
+      nombre: 'App Billars Centro', tarifa_hora_centavos: 900,
+      moneda: 'USD', zona_horaria: 'America/Guayaquil', abierto: true,
+    }).expect(200);
+  assert.equal(response.body.establecimiento.nombre, 'App Billars Centro');
+  assert.equal(response.body.establecimiento.tarifa_hora_centavos, 900);
+  assert.equal(response.body.establecimiento.abierto, true);
+  const audit = await context.db.query("SELECT datos FROM auditoria WHERE accion='CONFIGURACION_ESTABLECIMIENTO_ACTUALIZADA'");
+  assert.equal(audit.rows.length, 1);
+  const details = typeof audit.rows[0].datos === 'string' ? JSON.parse(audit.rows[0].datos) : audit.rows[0].datos;
+  assert.equal(details.cambios.tarifa_hora_centavos.anterior, 600);
+  assert.equal(details.cambios.tarifa_hora_centavos.nuevo, 900);
+});
+
 test('aísla las cuentas por establecimiento y exige membresía JWT activa', async (t) => {
   const context = await setup();
   t.after(() => context.db.close());
@@ -128,7 +161,7 @@ test('el parcial es idempotente, no toca stock y no libera la mesa', async (t) =
   const account = consumption.body.cuenta;
   const data = {
     modo: 'PARCIAL', version_cuenta: account.version, monto_esperado_centavos: 150,
-    verificado_visualmente: true, minutos_tiempo: 0,
+    verificado_visualmente: true, monto_tiempo_centavos: 0,
     items: [{ consumo_id: account.consumos[0].id, cantidad: 1 }],
   };
   const key = '60000000-0000-4000-8000-000000000001';
@@ -154,7 +187,7 @@ test('TOTAL fija hora, cubre pendientes, libera y protege el comprobante', async
   const payment = await transfer(context, {
     modo: 'TOTAL', version_cuenta: account.version,
     monto_esperado_centavos: account.saldo_centavos,
-    verificado_visualmente: true, minutos_tiempo: 0, items: [],
+    verificado_visualmente: true, monto_tiempo_centavos: 0, items: [],
   }, '60000000-0000-4000-8000-000000000002').expect(201);
   assert.equal(payment.body.cuenta.saldo_centavos, 0);
   assert.equal(payment.body.cuenta.estado_sesion, 'FINALIZADA');
@@ -179,7 +212,7 @@ test('rechaza evidencia falsa y despacha eventos persistidos', async (t) => {
     .field('pago', JSON.stringify({
       modo: 'TOTAL', version_cuenta: account.version,
       monto_esperado_centavos: account.saldo_centavos,
-      verificado_visualmente: true, minutos_tiempo: 0, items: [],
+      verificado_visualmente: true, monto_tiempo_centavos: 0, items: [],
     }))
     .attach('comprobante', Buffer.from('no es imagen'), { filename: 'captura.jpg', contentType: 'image/jpeg' })
     .expect(415);

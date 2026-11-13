@@ -1,7 +1,7 @@
 # Configuración por establecimiento
 
 Fecha: 2026-11-04.
-Estado: requisitos confirmados y propuestas pendientes de implementación.
+Estado: requisitos confirmados; implementación inicial en curso.
 
 ## Principio
 
@@ -21,14 +21,9 @@ Los precios editados aplican a nuevos consumos. Cada consumo conserva una instan
 
 ## Tarifas de mesas
 
-Desde configuración se podrá editar la tarifa aplicable según el modelo que se apruebe: por mesa, tipo de mesa o franja. La sesión captura la tarifa al abrirse; cambiarla no altera una sesión ya iniciada ni las sesiones históricas.
+Desde configuración ADMIN editará una tarifa única por establecimiento. La sesión captura la tarifa al abrirse; cambiarla no altera una sesión ya iniciada ni las sesiones históricas.
 
-Antes de implementar el cálculo definitivo se debe decidir:
-
-- Cobro por minuto, fracción o bloque.
-- Redondeo.
-- Tarifas por horario o tipo de mesa.
-- Tratamiento del excedente al terminar un tiempo programado.
+El cálculo definitivo usa segundos facturables exactos, sin mínimo, y redondeo monetario `half-up` al centavo. Una sesión programada deja de facturar al llegar a cero y conserva la mesa ocupada hasta extenderla o cerrarla.
 
 ## Transferencias
 
@@ -48,7 +43,7 @@ El nombre confirmado es **App Billars**. Mientras el logo esté en diseño se us
 ## Seguridad y auditoría
 
 - ADMIN administra precios y configuraciones sensibles.
-- Debe decidirse si CAJERO puede crear productos o solo operar los existentes.
+- Solo ADMIN crea productos y modifica precios/costos; CAJERO opera los existentes.
 - Cada cambio sensible registra valor anterior, valor nuevo, usuario, local y fecha.
 - Los reportes usan precios históricos, no el valor actual del catálogo.
 - No se permite borrar físicamente registros transaccionales para ocultar el historial.

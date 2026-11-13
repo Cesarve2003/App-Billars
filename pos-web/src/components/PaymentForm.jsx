@@ -7,7 +7,7 @@ const emptyItems = {};
 export default function PaymentForm({ account, token, sessionId, onPaid, onConflict }) {
   const [mode, setMode] = useState('TOTAL');
   const [items, setItems] = useState(emptyItems);
-  const [minutes, setMinutes] = useState(0);
+  const [timeCents, setTimeCents] = useState(0);
   const [playerId, setPlayerId] = useState('');
   const [receipt, setReceipt] = useState(null);
   const [verified, setVerified] = useState(false);
@@ -30,7 +30,7 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
   useEffect(() => {
     setMode('TOTAL');
     setItems(emptyItems);
-    setMinutes(0);
+    setTimeCents(0);
     setPlayerId('');
     setReceipt(null);
     setVerified(false);
@@ -39,10 +39,10 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
   }, [account.sesion_id, account.version]);
 
   const amount = useMemo(
-    () => calculateSelectedAmount(account, mode, items, minutes),
-    [account, mode, items, minutes],
+    () => calculateSelectedAmount(account, mode, items, timeCents),
+    [account, mode, items, timeCents],
   );
-  const hasPartialSelection = minutes > 0 || Object.values(items).some(Boolean);
+  const hasPartialSelection = timeCents > 0 || Object.values(items).some(Boolean);
   const canSubmit = Boolean(receipt && verified && amount > 0 && (mode === 'TOTAL' || hasPartialSelection) && !submitting);
 
   function changed(action) {
@@ -56,9 +56,10 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
     changed(() => setItems((current) => ({ ...current, [consumption.id]: quantity })));
   }
 
-  function selectMinutes(value) {
-    const selected = Math.max(0, Math.min(account.minutos_pendientes, Number.parseInt(value, 10) || 0));
-    changed(() => setMinutes(selected));
+  function selectTimeAmount(value) {
+    const selected = Math.max(0, Math.min(account.tiempo_saldo_centavos,
+      Math.round((Number.parseFloat(value) || 0) * 100)));
+    changed(() => setTimeCents(selected));
   }
 
   async function handleSubmit(event) {
@@ -70,7 +71,7 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
     setProgress(0);
     setError(null);
     try {
-      const payment = buildPayment(account, mode, items, minutes, playerId);
+      const payment = buildPayment(account, mode, items, timeCents, playerId);
       const result = await submitTransfer({
         sessionId,
         token,
@@ -105,16 +106,16 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
         </label>
         <label className={mode === 'PARCIAL' ? 'selected' : ''}>
           <input type="radio" name="mode" value="PARCIAL" checked={mode === 'PARCIAL'} onChange={() => changed(() => setMode('PARCIAL'))} />
-          Parcial <small>seleccione minutos o unidades</small>
+          Parcial <small>asigne un monto de tiempo o seleccione unidades</small>
         </label>
       </fieldset>
 
       {mode === 'PARCIAL' && (
         <div className="partial-panel">
           <div className="field-row">
-            <label htmlFor="minutes">Minutos de tiempo</label>
-            <input id="minutes" type="number" inputMode="numeric" min="0" max={account.minutos_pendientes} value={minutes} onChange={(event) => selectMinutes(event.target.value)} />
-            <span>de {account.minutos_pendientes} pendientes</span>
+            <label htmlFor="time-amount">Monto de tiempo</label>
+            <input id="time-amount" type="number" inputMode="decimal" min="0" step="0.01" max={account.tiempo_saldo_centavos / 100} value={(timeCents / 100).toFixed(2)} onChange={(event) => selectTimeAmount(event.target.value)} />
+            <span>de {formatMoney(account.tiempo_saldo_centavos)} pendientes</span>
           </div>
           <h3>Unidades de consumos</h3>
           <div className="quantity-list">

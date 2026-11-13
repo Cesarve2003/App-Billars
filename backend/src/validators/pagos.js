@@ -14,17 +14,17 @@ export const paymentSchema = z.object({
   monto_esperado_centavos: z.number().int().min(1).max(1000000000),
   verificado_visualmente: z.literal(true),
   jugador_id: uuid.optional(),
-  minutos_tiempo: z.number().int().min(0).max(525600).default(0),
+  monto_tiempo_centavos: z.number().int().min(0).max(1000000000).default(0),
   items: z.array(item).max(100).default([]),
 }).strict().superRefine((data, ctx) => {
   if (new Set(data.items.map((entry) => entry.consumo_id)).size !== data.items.length) {
     ctx.addIssue({ code: 'custom', message: 'No repita consumos.' });
   }
-  if (data.modo === 'TOTAL' && (data.items.length || data.minutos_tiempo)) {
+  if (data.modo === 'TOTAL' && (data.items.length || data.monto_tiempo_centavos)) {
     ctx.addIssue({ code: 'custom', message: 'El cobro total se calcula automáticamente.' });
   }
-  if (data.modo === 'PARCIAL' && !data.items.length && !data.minutos_tiempo) {
-    ctx.addIssue({ code: 'custom', message: 'Seleccione productos o minutos.' });
+  if (data.modo === 'PARCIAL' && !data.items.length && !data.monto_tiempo_centavos) {
+    ctx.addIssue({ code: 'custom', message: 'Seleccione productos o un monto de tiempo.' });
   }
 });
 

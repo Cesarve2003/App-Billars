@@ -1,8 +1,16 @@
 CREATE TABLE establecimientos (
   id UUID PRIMARY KEY,
-  nombre TEXT NOT NULL,
+  nombre TEXT NOT NULL CHECK (length(trim(nombre)) BETWEEN 2 AND 120),
   logo_url TEXT,
-  qr_transferencia_url TEXT
+  direccion TEXT,
+  telefono TEXT,
+  correo TEXT,
+  redes JSONB NOT NULL DEFAULT '{}',
+  moneda CHAR(3) NOT NULL DEFAULT 'USD' CHECK (moneda ~ '^[A-Z]{3}$'),
+  zona_horaria TEXT NOT NULL DEFAULT 'America/Guayaquil',
+  tarifa_hora_centavos INTEGER NOT NULL DEFAULT 600 CHECK (tarifa_hora_centavos BETWEEN 1 AND 1000000),
+  abierto BOOLEAN NOT NULL DEFAULT FALSE,
+  actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE usuarios (
@@ -40,7 +48,7 @@ CREATE TABLE sesiones_juego (
   hora_cierre TIMESTAMPTZ,
   -- Snapshot de tarifa. Todos los importes se expresan en centavos USD.
   tarifa_hora_centavos INTEGER NOT NULL CHECK (tarifa_hora_centavos BETWEEN 1 AND 1000000),
-  minutos_pagados INTEGER NOT NULL DEFAULT 0 CHECK (minutos_pagados >= 0),
+  tiempo_pagado_centavos INTEGER NOT NULL DEFAULT 0 CHECK (tiempo_pagado_centavos >= 0),
   version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
   UNIQUE (id, establecimiento_id),
   FOREIGN KEY (mesa_id, establecimiento_id) REFERENCES mesas(id, establecimiento_id),
@@ -148,17 +156,13 @@ CREATE TABLE pagos_detalle (
   tipo TEXT NOT NULL CHECK (tipo IN ('PRODUCTO', 'TIEMPO')),
   consumo_id UUID,
   cantidad INTEGER,
-  desde_minuto INTEGER,
-  hasta_minuto INTEGER,
   monto_centavos INTEGER NOT NULL CHECK (monto_centavos >= 0),
   FOREIGN KEY (pago_id, sesion_id, establecimiento_id)
     REFERENCES transacciones_pago(id, sesion_id, establecimiento_id),
   FOREIGN KEY (consumo_id, sesion_id, establecimiento_id)
     REFERENCES detalle_consumos(id, sesion_id, establecimiento_id),
-  CHECK ((tipo = 'PRODUCTO' AND consumo_id IS NOT NULL AND cantidad > 0
-      AND desde_minuto IS NULL AND hasta_minuto IS NULL)
-    OR (tipo = 'TIEMPO' AND consumo_id IS NULL AND cantidad IS NULL
-      AND desde_minuto >= 0 AND hasta_minuto > desde_minuto))
+  CHECK ((tipo = 'PRODUCTO' AND consumo_id IS NOT NULL AND cantidad > 0)
+    OR (tipo = 'TIEMPO' AND consumo_id IS NULL AND cantidad IS NULL AND monto_centavos > 0))
 );
 
 CREATE TABLE auditoria (
