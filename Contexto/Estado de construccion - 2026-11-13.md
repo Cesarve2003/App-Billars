@@ -47,3 +47,16 @@ Completar configuración administrativa de mesas/catálogo y rediseñar transfer
 - POS local disponible en `http://localhost:5173` para revisión visual.
 
 La pantalla usa la API real; mientras WSL/Docker siga pendiente no se puede guardar contra PostgreSQL real. No se añadieron datos simulados para ocultar este bloqueo.
+
+## Incremento posterior — catálogo e inventario
+
+- Categorías configurables por establecimiento.
+- Proveedores básicos con contacto, teléfono y correo.
+- Productos con categoría, precio de venta, costo de referencia, stock mínimo y estado activo.
+- Edición administrativa de precio, costo, stock mínimo y disponibilidad.
+- Entradas Kardex atómicas con proveedor, cantidad, costo unitario/total, fecha y observaciones obligatorias.
+- Ajustes por conteo físico con diferencia, motivo y auditoría; stock negativo prohibido.
+- Indicador visual de stock bajo.
+- Pantalla **Catálogo** incorporada al POS local que ya se ejecuta en `http://localhost:5173`.
+
+Estado de verificación después de este incremento: backend 9 pruebas, frontend 15 pruebas y build Vite correcto.

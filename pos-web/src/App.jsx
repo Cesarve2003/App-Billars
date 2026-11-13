@@ -4,6 +4,7 @@ import { formatMoney } from './payment.js';
 import AccountView from './components/AccountView.jsx';
 import PaymentForm from './components/PaymentForm.jsx';
 import ConfigurationPage from './components/ConfigurationPage.jsx';
+import CatalogPage from './components/CatalogPage.jsx';
 
 const TOKEN_KEY = 'app-billars-pos-token';
 
@@ -63,6 +64,7 @@ export default function App() {
         </a>
         <nav className="topnav" aria-label="Módulos principales">
           <button className={screen === 'cobros' ? 'active' : ''} type="button" onClick={() => setScreen('cobros')}>Cobros</button>
+          <button className={screen === 'catalogo' ? 'active' : ''} type="button" onClick={() => setScreen('catalogo')}>Catálogo</button>
           <button className={screen === 'configuracion' ? 'active' : ''} type="button" onClick={() => setScreen('configuracion')}>Configuración</button>
         </nav>
         <span className="api-indicator">API: {apiConfig.baseUrl || 'proxy local'}</span>
@@ -70,9 +72,9 @@ export default function App() {
 
       <main id="main">
         <section className="hero">
-          <span className="eyebrow">{screen === 'cobros' ? 'Caja segura' : 'Control del establecimiento'}</span>
-          <h1>{screen === 'cobros' ? 'Cobro y validación de transferencias' : 'Configuración administrativa'}</h1>
-          <p>{screen === 'cobros' ? 'Revise la cuenta, confirme la transferencia en la banca y adjunte el comprobante.' : 'Administre los datos, la tarifa vigente y las mesas sin editar código.'}</p>
+          <span className="eyebrow">{screen === 'cobros' ? 'Caja segura' : screen === 'catalogo' ? 'Stock y Kardex' : 'Control del establecimiento'}</span>
+          <h1>{screen === 'cobros' ? 'Cobro y validación de transferencias' : screen === 'catalogo' ? 'Catálogo e inventario' : 'Configuración administrativa'}</h1>
+          <p>{screen === 'cobros' ? 'Revise la cuenta, confirme la transferencia en la banca y adjunte el comprobante.' : screen === 'catalogo' ? 'Configure productos, proveedores, precios y existencias del local.' : 'Administre los datos, la tarifa vigente y las mesas sin editar código.'}</p>
         </section>
 
         <section className="access-bar card">
@@ -114,7 +116,7 @@ export default function App() {
             ) : <div className="card closed-card"><h2>Sesión finalizada</h2><p>El servidor no permite registrar más cobros en esta sesión.</p></div>}
           </div>
         )}
-        </> : <ConfigurationPage token={token.trim()} />}
+        </> : screen === 'catalogo' ? <CatalogPage token={token.trim()} /> : <ConfigurationPage token={token.trim()} />}
       </main>
     </div>
   );

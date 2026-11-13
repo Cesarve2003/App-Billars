@@ -4,6 +4,7 @@ import { createAccountController } from '../controllers/cuentas.js';
 import { createConsumptionController } from '../controllers/consumos.js';
 import { createPaymentController } from '../controllers/pagos.js';
 import { createConfigurationController } from '../controllers/configuracion.js';
+import { createCatalogController } from '../controllers/catalogo.js';
 import { AppError } from '../errors.js';
 import { authenticate, requireRoles } from '../middleware/auth.js';
 import { validateBody, validateParams } from '../middleware/validate.js';
@@ -13,6 +14,11 @@ import {
 import {
   createTableSchema, establishmentConfigurationSchema, tableParamsSchema, updateTableSchema,
 } from '../validators/configuracion.js';
+import {
+  categoryParamsSchema, createCategorySchema, createProductSchema, createSupplierSchema,
+  productParamsSchema, stockAdjustmentSchema, stockEntrySchema, supplierParamsSchema, updateCategorySchema,
+  updateProductSchema, updateSupplierSchema,
+} from '../validators/catalogo.js';
 
 export function createApiRouter(dependencies) {
   const router = Router();
@@ -20,6 +26,7 @@ export function createApiRouter(dependencies) {
   const consumptions = createConsumptionController(dependencies);
   const payments = createPaymentController(dependencies);
   const configuration = createConfigurationController(dependencies);
+  const catalog = createCatalogController(dependencies);
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: dependencies.maxReceiptBytes, files: 1, fields: 2, fieldSize: 128 * 1024 },
@@ -41,6 +48,27 @@ export function createApiRouter(dependencies) {
     validateBody(createTableSchema), configuration.createTable);
   router.patch('/configuracion/mesas/:mesaId', requireRoles('ADMIN'),
     validateParams(tableParamsSchema), validateBody(updateTableSchema), configuration.updateTable);
+  router.get('/catalogo/categorias', catalog.listCategories);
+  router.post('/catalogo/categorias', requireRoles('ADMIN'),
+    validateBody(createCategorySchema), catalog.createCategory);
+  router.patch('/catalogo/categorias/:categoryId', requireRoles('ADMIN'),
+    validateParams(categoryParamsSchema), validateBody(updateCategorySchema), catalog.updateCategory);
+  router.get('/catalogo/proveedores', catalog.listSuppliers);
+  router.post('/catalogo/proveedores', requireRoles('ADMIN'),
+    validateBody(createSupplierSchema), catalog.createSupplier);
+  router.patch('/catalogo/proveedores/:supplierId', requireRoles('ADMIN'),
+    validateParams(supplierParamsSchema), validateBody(updateSupplierSchema), catalog.updateSupplier);
+  router.get('/catalogo/productos', catalog.listProducts);
+  router.post('/catalogo/productos', requireRoles('ADMIN'),
+    validateBody(createProductSchema), catalog.createProduct);
+  router.patch('/catalogo/productos/:productId', requireRoles('ADMIN'),
+    validateParams(productParamsSchema), validateBody(updateProductSchema), catalog.updateProduct);
+  router.post('/inventario/productos/:productId/entradas', requireRoles('ADMIN'),
+    validateParams(productParamsSchema), validateBody(stockEntrySchema), catalog.stockEntry);
+  router.post('/inventario/productos/:productId/ajustes', requireRoles('ADMIN'),
+    validateParams(productParamsSchema), validateBody(stockAdjustmentSchema), catalog.stockAdjustment);
+  router.get('/inventario/productos/:productId/kardex',
+    validateParams(productParamsSchema), catalog.listKardex);
   router.get('/sesiones/:sessionId/cuenta', validateParams(sessionParamsSchema), accounts.get);
   router.post('/sesiones/:sessionId/consumos', validateParams(sessionParamsSchema),
     validateBody(consumptionSchema), consumptions.post);

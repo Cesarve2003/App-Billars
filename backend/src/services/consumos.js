@@ -27,12 +27,13 @@ export async function registerConsumption(pool, { actor, sessionId, input }, clo
       [newStock, product.id, actor.tenantId]);
     await client.query(`INSERT INTO kardex_movimientos
       (id,establecimiento_id,producto_id,consumo_id,sesion_id,tipo,cantidad,saldo_anterior,
-       saldo_nuevo,costo_unitario_centavos,observaciones,creado_por)
-      VALUES ($1,$2,$3,$4,$5,'SALIDA_POS',$6,$7,$8,$9,$10,$11)`, [
-      randomUUID(), actor.tenantId, product.id, consumptionId, sessionId, -input.cantidad,
-      product.stock, newStock, product.costo_unitario_centavos,
-      `Consumo registrado en mesa ${session.numero_mesa}`, actor.userId,
-    ]);
+        saldo_nuevo,costo_unitario_centavos,costo_total_centavos,observaciones,creado_por)
+       VALUES ($1,$2,$3,$4,$5,'SALIDA_POS',$6,$7,$8,$9,$10,$11,$12)`, [
+       randomUUID(), actor.tenantId, product.id, consumptionId, sessionId, -input.cantidad,
+       product.stock, newStock, product.costo_unitario_centavos,
+       product.costo_unitario_centavos * input.cantidad,
+       `Consumo registrado en mesa ${session.numero_mesa}`, actor.userId,
+     ]);
     await client.query('UPDATE sesiones_juego SET version=version+1 WHERE id=$1 AND establecimiento_id=$2',
       [sessionId, actor.tenantId]);
 

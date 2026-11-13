@@ -20,6 +20,9 @@ const ids = {
   table: '30000000-0000-4000-8000-000000000001',
   session: '40000000-0000-4000-8000-000000000001',
   product: '50000000-0000-4000-8000-000000000001',
+  category: '51000000-0000-4000-8000-000000000001',
+  supplier: '52000000-0000-4000-8000-000000000001',
+  secondProduct: '53000000-0000-4000-8000-000000000001',
 };
 const secret = 'secreto-de-integracion-con-mas-de-32-caracteres';
 const jwtConfig = { secret, issuer: 'test', audience: 'pos-test' };
@@ -156,6 +159,58 @@ test('ADMIN crea y configura mesas sin duplicar números ni alterar una mesa ocu
   const list = await request(context.app).get('/api/configuracion/mesas')
     .set('Authorization', `Bearer ${token()}`).expect(200);
   assert.deepEqual(list.body.mesas.map((table) => table.numero), [1, 2]);
+});
+
+test('ADMIN configura catálogo y registra una entrada Kardex atómica', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await request(context.app).post('/api/catalogo/categorias')
+    .set('Authorization', `Bearer ${token(ids.cashier, ids.tenant, 'CAJERO')}`)
+    .send({ nombre: 'Bebidas' }).expect(403);
+
+  const category = await request(context.app).post('/api/catalogo/categorias')
+    .set('Authorization', `Bearer ${token()}`)
+    .send({ nombre: 'Bebidas' }).expect(201);
+  const supplier = await request(context.app).post('/api/catalogo/proveedores')
+    .set('Authorization', `Bearer ${token()}`)
+    .send({ nombre: 'Distribuidora Central', contacto: 'Ventas' }).expect(201);
+  const product = await request(context.app).post('/api/catalogo/productos')
+    .set('Authorization', `Bearer ${token()}`)
+    .send({
+      nombre: 'Cola', categoria_id: category.body.categoria.id,
+      precio_centavos: 175, costo_unitario_centavos: 90, stock_minimo: 4,
+    }).expect(201);
+  assert.equal(product.body.producto.stock, 0);
+
+  await request(context.app).post(`/api/inventario/productos/${product.body.producto.id}/entradas`)
+    .set('Authorization', `Bearer ${token()}`)
+    .send({ cantidad: 12, proveedor_id: supplier.body.proveedor.id, costo_unitario_centavos: 85 })
+    .expect(400);
+  const entry = await request(context.app).post(`/api/inventario/productos/${product.body.producto.id}/entradas`)
+    .set('Authorization', `Bearer ${token()}`)
+    .send({
+      cantidad: 12, proveedor_id: supplier.body.proveedor.id,
+      costo_unitario_centavos: 85, fecha_documento: '2026-11-13',
+      observaciones: 'Carga inicial del local piloto',
+    }).expect(201);
+  assert.equal(entry.body.stock_anterior, 0);
+  assert.equal(entry.body.stock_actual, 12);
+
+  const saved = await context.db.query('SELECT stock,costo_unitario_centavos FROM productos WHERE id=$1',
+    [product.body.producto.id]);
+  assert.deepEqual(saved.rows[0], { stock: 12, costo_unitario_centavos: 90 });
+  const kardex = await request(context.app).get(`/api/inventario/productos/${product.body.producto.id}/kardex`)
+    .set('Authorization', `Bearer ${token()}`).expect(200);
+  assert.equal(kardex.body.movimientos[0].proveedor, 'Distribuidora Central');
+  assert.equal(kardex.body.movimientos[0].costo_total_centavos, 1020);
+
+  const adjustment = await request(context.app).post(`/api/inventario/productos/${product.body.producto.id}/ajustes`)
+    .set('Authorization', `Bearer ${token()}`)
+    .send({ nuevo_stock: 10, observaciones: 'Diferencia encontrada en conteo físico' }).expect(201);
+  assert.equal(adjustment.body.diferencia, -2);
+  assert.equal(adjustment.body.stock_actual, 10);
+  const adjustedMovement = await context.db.query("SELECT tipo,cantidad,saldo_anterior,saldo_nuevo FROM kardex_movimientos WHERE tipo='AJUSTE'");
+  assert.deepEqual(adjustedMovement.rows[0], { tipo: 'AJUSTE', cantidad: -2, saldo_anterior: 12, saldo_nuevo: 10 });
 });
 
 test('aísla las cuentas por establecimiento y exige membresía JWT activa', async (t) => {

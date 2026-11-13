@@ -73,16 +73,46 @@ CREATE TABLE sesion_jugadores (
   FOREIGN KEY (sesion_id, establecimiento_id) REFERENCES sesiones_juego(id, establecimiento_id)
 );
 
+CREATE TABLE categorias_productos (
+  id UUID PRIMARY KEY,
+  establecimiento_id UUID NOT NULL REFERENCES establecimientos(id),
+  nombre TEXT NOT NULL CHECK (length(trim(nombre)) BETWEEN 1 AND 80),
+  activo BOOLEAN NOT NULL DEFAULT TRUE,
+  UNIQUE (id, establecimiento_id)
+);
+CREATE UNIQUE INDEX categoria_nombre_unico
+  ON categorias_productos (establecimiento_id, lower(nombre));
+
+CREATE TABLE proveedores (
+  id UUID PRIMARY KEY,
+  establecimiento_id UUID NOT NULL REFERENCES establecimientos(id),
+  nombre TEXT NOT NULL CHECK (length(trim(nombre)) BETWEEN 1 AND 120),
+  contacto TEXT,
+  telefono TEXT,
+  correo TEXT,
+  activo BOOLEAN NOT NULL DEFAULT TRUE,
+  UNIQUE (id, establecimiento_id)
+);
+CREATE UNIQUE INDEX proveedor_nombre_unico
+  ON proveedores (establecimiento_id, lower(nombre));
+
 CREATE TABLE productos (
   id UUID PRIMARY KEY,
   establecimiento_id UUID NOT NULL REFERENCES establecimientos(id),
+  categoria_id UUID,
   nombre TEXT NOT NULL CHECK (length(trim(nombre)) > 0),
   precio_centavos INTEGER NOT NULL CHECK (precio_centavos BETWEEN 1 AND 100000000),
   costo_unitario_centavos INTEGER NOT NULL DEFAULT 0 CHECK (costo_unitario_centavos BETWEEN 0 AND 100000000),
   stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
+  stock_minimo INTEGER NOT NULL DEFAULT 0 CHECK (stock_minimo >= 0),
   activo BOOLEAN NOT NULL DEFAULT TRUE,
-  UNIQUE (id, establecimiento_id)
+  actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (id, establecimiento_id),
+  FOREIGN KEY (categoria_id, establecimiento_id)
+    REFERENCES categorias_productos(id, establecimiento_id)
 );
+CREATE UNIQUE INDEX producto_nombre_unico
+  ON productos (establecimiento_id, lower(nombre));
 
 CREATE TABLE detalle_consumos (
   id UUID PRIMARY KEY,
@@ -112,11 +142,15 @@ CREATE TABLE kardex_movimientos (
   saldo_anterior INTEGER NOT NULL CHECK (saldo_anterior >= 0),
   saldo_nuevo INTEGER NOT NULL CHECK (saldo_nuevo >= 0),
   costo_unitario_centavos INTEGER NOT NULL CHECK (costo_unitario_centavos >= 0),
+  costo_total_centavos BIGINT NOT NULL DEFAULT 0 CHECK (costo_total_centavos >= 0),
+  proveedor_id UUID,
   proveedor TEXT,
   observaciones TEXT NOT NULL CHECK (length(trim(observaciones)) > 0),
+  fecha_documento DATE NOT NULL DEFAULT CURRENT_DATE,
   creado_por UUID NOT NULL REFERENCES usuarios(id),
   creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   FOREIGN KEY (producto_id, establecimiento_id) REFERENCES productos(id, establecimiento_id),
+  FOREIGN KEY (proveedor_id, establecimiento_id) REFERENCES proveedores(id, establecimiento_id),
   FOREIGN KEY (consumo_id, sesion_id, establecimiento_id)
     REFERENCES detalle_consumos(id, sesion_id, establecimiento_id),
   CHECK (saldo_nuevo = saldo_anterior + cantidad),

@@ -88,6 +88,54 @@ export async function updateConfiguredTable(token, tableId, changes) {
   return body.mesa;
 }
 
+export async function getCatalogCategories(token) {
+  return (await authorizedJson('/api/catalogo/categorias', token))?.categorias ?? [];
+}
+
+export async function createCatalogCategory(token, input) {
+  return (await authorizedJson('/api/catalogo/categorias', token, {
+    method: 'POST', body: JSON.stringify(input),
+  })).categoria;
+}
+
+export async function getCatalogSuppliers(token) {
+  return (await authorizedJson('/api/catalogo/proveedores', token))?.proveedores ?? [];
+}
+
+export async function createCatalogSupplier(token, input) {
+  return (await authorizedJson('/api/catalogo/proveedores', token, {
+    method: 'POST', body: JSON.stringify(input),
+  })).proveedor;
+}
+
+export async function getCatalogProducts(token) {
+  return (await authorizedJson('/api/catalogo/productos', token))?.productos ?? [];
+}
+
+export async function createCatalogProduct(token, input) {
+  return (await authorizedJson('/api/catalogo/productos', token, {
+    method: 'POST', body: JSON.stringify(input),
+  })).producto;
+}
+
+export async function updateCatalogProduct(token, productId, changes) {
+  return (await authorizedJson(`/api/catalogo/productos/${encodeURIComponent(productId)}`, token, {
+    method: 'PATCH', body: JSON.stringify(changes),
+  })).producto;
+}
+
+export async function registerInventoryEntry(token, productId, input) {
+  return authorizedJson(`/api/inventario/productos/${encodeURIComponent(productId)}/entradas`, token, {
+    method: 'POST', body: JSON.stringify(input),
+  });
+}
+
+export async function registerInventoryAdjustment(token, productId, input) {
+  return authorizedJson(`/api/inventario/productos/${encodeURIComponent(productId)}/ajustes`, token, {
+    method: 'POST', body: JSON.stringify(input),
+  });
+}
+
 export async function getAccount(sessionId, token, signal) {
   const response = await fetch(`${apiConfig.baseUrl}/api/sesiones/${encodeURIComponent(sessionId)}/cuenta`, {
     headers: { Authorization: `Bearer ${token}` },

@@ -19,6 +19,14 @@ Desde el apartado de configuración/inventario se podrá:
 
 Los precios editados aplican a nuevos consumos. Cada consumo conserva una instantánea del nombre y precio utilizado. No se reescriben cuentas anteriores.
 
+Implementado en el incremento inicial de catálogo:
+
+- Categorías y proveedores aislados por establecimiento.
+- Producto con precio, costo manual, stock mínimo y activación.
+- Entradas transaccionales con observación obligatoria.
+- Ajustes físicos con motivo y movimiento Kardex compensatorio.
+- El stock se modifica únicamente mediante movimientos controlados; nunca se permite un saldo negativo.
+
 ## Tarifas de mesas
 
 Desde configuración ADMIN editará una tarifa única por establecimiento. La sesión captura la tarifa al abrirse; cambiarla no altera una sesión ya iniciada ni las sesiones históricas.

@@ -12,6 +12,8 @@ Implementado y probado actualmente:
 - API Express con aislamiento por establecimiento y roles ADMIN/CAJERO.
 - Configuración del establecimiento y tarifa editable solo por ADMIN, con auditoría.
 - Configuración de mesas: creación, activación y mantenimiento con protección de mesas ocupadas.
+- Catálogo configurable: categorías, proveedores, productos, precios, costos y stock mínimo.
+- Inventario Kardex: entradas con proveedor/costo/observación y ajustes físicos auditados.
 - Cálculo de tiempo exacto en segundos y redondeo monetario `half-up` al centavo.
 - Split Bill del tiempo por monto monetario libre.
 - Catálogo/consumo/Kardex y corte de cobro anterior como base evolutiva.
