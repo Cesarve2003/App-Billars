@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getAccount, submitTransfer } from '../api.js';
+import { getAccount, getConfiguredTables, getEstablishmentConfiguration, submitTransfer } from '../api.js';
 
 class FakeRequest {
   static instance;
@@ -48,6 +48,22 @@ describe('cliente de transferencias', () => {
     }));
 
     await expect(getAccount('session-id', 'jwt')).resolves.toEqual(account);
+  });
+
+  it('consulta configuración y mesas usando el token del personal', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ establecimiento: { nombre: 'App Billars' } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ mesas: [{ id: 'mesa-1', numero: 1 }] }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(getEstablishmentConfiguration('jwt-admin')).resolves.toMatchObject({ nombre: 'App Billars' });
+    await expect(getConfiguredTables('jwt-admin')).resolves.toHaveLength(1);
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer jwt-admin');
   });
 
   it('envía multipart, Bearer e Idempotency-Key y reporta progreso', async () => {

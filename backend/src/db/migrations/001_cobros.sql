@@ -31,6 +31,8 @@ CREATE TABLE mesas (
   id UUID PRIMARY KEY,
   establecimiento_id UUID NOT NULL REFERENCES establecimientos(id),
   numero INTEGER NOT NULL CHECK (numero > 0),
+  nombre TEXT CHECK (nombre IS NULL OR length(trim(nombre)) BETWEEN 1 AND 80),
+  activo BOOLEAN NOT NULL DEFAULT TRUE,
   estado TEXT NOT NULL DEFAULT 'DISPONIBLE'
     CHECK (estado IN ('DISPONIBLE', 'OCUPADA', 'MANTENIMIENTO')),
   UNIQUE (establecimiento_id, numero),

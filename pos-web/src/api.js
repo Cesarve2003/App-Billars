@@ -15,7 +15,7 @@ export class ApiError extends Error {
 function errorMessage(status) {
   const messages = {
     401: 'La sesión de acceso venció o el token no es válido. Ingrese nuevamente sus credenciales.',
-    403: 'No tiene permisos para cobrar esta cuenta.',
+    403: 'No tiene permisos para realizar esta operación.',
     409: 'La cuenta cambió o existe un conflicto. Actualice la cuenta antes de volver a cobrar.',
     413: 'El comprobante supera el tamaño permitido por el servidor.',
   };
@@ -40,6 +40,52 @@ function toApiError(status, body) {
     source?.message ?? errorMessage(status),
     body,
   );
+}
+
+async function authorizedJson(path, token, options = {}) {
+  const response = await fetch(`${apiConfig.baseUrl}${path}`, {
+    ...options,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...options.headers,
+    },
+  });
+  const body = await parseResponse(response);
+  if (!response.ok) throw toApiError(response.status, body);
+  return body;
+}
+
+export async function getEstablishmentConfiguration(token) {
+  const body = await authorizedJson('/api/configuracion/establecimiento', token);
+  if (!body?.establecimiento) throw new ApiError(502, 'RESPUESTA_INVALIDA', 'El servidor no devolvió la configuración.');
+  return body.establecimiento;
+}
+
+export async function updateEstablishmentConfiguration(token, changes) {
+  const body = await authorizedJson('/api/configuracion/establecimiento', token, {
+    method: 'PATCH', body: JSON.stringify(changes),
+  });
+  return body.establecimiento;
+}
+
+export async function getConfiguredTables(token) {
+  const body = await authorizedJson('/api/configuracion/mesas', token);
+  return body?.mesas ?? [];
+}
+
+export async function createConfiguredTable(token, input) {
+  const body = await authorizedJson('/api/configuracion/mesas', token, {
+    method: 'POST', body: JSON.stringify(input),
+  });
+  return body.mesa;
+}
+
+export async function updateConfiguredTable(token, tableId, changes) {
+  const body = await authorizedJson(`/api/configuracion/mesas/${encodeURIComponent(tableId)}`, token, {
+    method: 'PATCH', body: JSON.stringify(changes),
+  });
+  return body.mesa;
 }
 
 export async function getAccount(sessionId, token, signal) {

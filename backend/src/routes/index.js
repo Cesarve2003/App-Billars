@@ -10,7 +10,9 @@ import { validateBody, validateParams } from '../middleware/validate.js';
 import {
   consumptionSchema, paymentParamsSchema, sessionParamsSchema,
 } from '../validators/pagos.js';
-import { establishmentConfigurationSchema } from '../validators/configuracion.js';
+import {
+  createTableSchema, establishmentConfigurationSchema, tableParamsSchema, updateTableSchema,
+} from '../validators/configuracion.js';
 
 export function createApiRouter(dependencies) {
   const router = Router();
@@ -34,6 +36,11 @@ export function createApiRouter(dependencies) {
   router.get('/configuracion/establecimiento', configuration.getEstablishment);
   router.patch('/configuracion/establecimiento', requireRoles('ADMIN'),
     validateBody(establishmentConfigurationSchema), configuration.patchEstablishment);
+  router.get('/configuracion/mesas', configuration.listTables);
+  router.post('/configuracion/mesas', requireRoles('ADMIN'),
+    validateBody(createTableSchema), configuration.createTable);
+  router.patch('/configuracion/mesas/:mesaId', requireRoles('ADMIN'),
+    validateParams(tableParamsSchema), validateBody(updateTableSchema), configuration.updateTable);
   router.get('/sesiones/:sessionId/cuenta', validateParams(sessionParamsSchema), accounts.get);
   router.post('/sesiones/:sessionId/consumos', validateParams(sessionParamsSchema),
     validateBody(consumptionSchema), consumptions.post);

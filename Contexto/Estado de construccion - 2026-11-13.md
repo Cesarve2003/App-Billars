@@ -35,3 +35,15 @@
 ## Próximo incremento
 
 Completar configuración administrativa de mesas/catálogo y rediseñar transferencias pendientes antes de considerar M05 terminado.
+
+## Incremento posterior — configuración visible
+
+- API para listar, crear y actualizar mesas por establecimiento.
+- Solo ADMIN puede crear, activar, desactivar o enviar mesas a mantenimiento.
+- Se bloquean números duplicados y cambios operativos sobre mesas ocupadas.
+- Toda creación/modificación queda auditada.
+- Pantalla POS para editar datos comerciales, tarifa, moneda, zona horaria y estado abierto/cerrado.
+- Pantalla POS para agregar mesas, activar/desactivar y administrar mantenimiento.
+- POS local disponible en `http://localhost:5173` para revisión visual.
+
+La pantalla usa la API real; mientras WSL/Docker siga pendiente no se puede guardar contra PostgreSQL real. No se añadieron datos simulados para ocultar este bloqueo.

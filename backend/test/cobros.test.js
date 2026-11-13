@@ -128,6 +128,36 @@ test('ADMIN configura establecimiento y tarifa con auditoría; CAJERO no puede e
   assert.equal(details.cambios.tarifa_hora_centavos.nuevo, 900);
 });
 
+test('ADMIN crea y configura mesas sin duplicar números ni alterar una mesa ocupada', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await request(context.app).post('/api/configuracion/mesas')
+    .set('Authorization', `Bearer ${token(ids.cashier, ids.tenant, 'CAJERO')}`)
+    .send({ numero: 2 }).expect(403);
+
+  const created = await request(context.app).post('/api/configuracion/mesas')
+    .set('Authorization', `Bearer ${token()}`)
+    .send({ numero: 2, nombre: 'Mesa VIP' }).expect(201);
+  assert.equal(created.body.mesa.numero, 2);
+  assert.equal(created.body.mesa.nombre, 'Mesa VIP');
+
+  await request(context.app).post('/api/configuracion/mesas')
+    .set('Authorization', `Bearer ${token()}`)
+    .send({ numero: 2 }).expect(409);
+  await request(context.app).patch(`/api/configuracion/mesas/${ids.table}`)
+    .set('Authorization', `Bearer ${token()}`)
+    .send({ estado: 'MANTENIMIENTO' }).expect(409);
+
+  const updated = await request(context.app).patch(`/api/configuracion/mesas/${created.body.mesa.id}`)
+    .set('Authorization', `Bearer ${token()}`)
+    .send({ estado: 'MANTENIMIENTO', activo: false }).expect(200);
+  assert.equal(updated.body.mesa.estado, 'MANTENIMIENTO');
+  assert.equal(updated.body.mesa.activo, false);
+  const list = await request(context.app).get('/api/configuracion/mesas')
+    .set('Authorization', `Bearer ${token()}`).expect(200);
+  assert.deepEqual(list.body.mesas.map((table) => table.numero), [1, 2]);
+});
+
 test('aísla las cuentas por establecimiento y exige membresía JWT activa', async (t) => {
   const context = await setup();
   t.after(() => context.db.close());

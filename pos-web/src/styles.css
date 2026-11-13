@@ -30,6 +30,9 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .brand strong, .brand small { display: block; }
 .brand small { opacity: .65; margin-top: 2px; }
 .api-indicator { font-size: .78rem; color: var(--muted); }
+.topnav { display: flex; gap: 6px; margin-left: auto; margin-right: 20px; }
+.topnav button { color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: 9px; padding: 8px 12px; }
+.topnav button:hover, .topnav button.active { color: var(--gold); border-color: var(--line); background: rgba(245, 196, 81, .06); }
 
 main { max-width: 1180px; padding: 48px 24px 72px; margin: auto; }
 .hero { max-width: 720px; margin-bottom: 28px; }
@@ -41,7 +44,10 @@ main { max-width: 1180px; padding: 48px 24px 72px; margin: auto; }
 .session-loader { padding: 20px; margin-bottom: 24px; }
 .session-loader > label { display: block; font-size: .8rem; font-weight: 700; margin-bottom: 7px; }
 .session-loader > small { color: var(--muted); display: block; margin-top: 8px; }
-.loader-grid { display: grid; grid-template-columns: minmax(180px, .75fr) minmax(260px, 1.5fr) auto; gap: 10px; }
+.loader-grid { display: grid; grid-template-columns: minmax(260px, 1fr) auto; gap: 10px; }
+.access-bar { display: grid; grid-template-columns: minmax(160px, .8fr) minmax(260px, 1.5fr) auto; align-items: center; gap: 10px; padding: 16px 20px; margin-bottom: 16px; }
+.access-bar label { font-size: .8rem; font-weight: 700; }
+.access-bar small { grid-column: 2 / -1; color: var(--muted); }
 input, select { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; color: var(--ink); background: #111214; }
 input:focus, select:focus, button:focus-visible { outline: 3px solid rgba(245, 196, 81, .22); border-color: var(--gold); }
 .secondary-button, .primary-button { border: 0; border-radius: 10px; padding: 11px 18px; font-weight: 800; }
@@ -108,17 +114,39 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .upload-status { display: grid; gap: 7px; margin: 12px 0; color: var(--muted); font-size: .85rem; }
 .upload-status progress { width: 100%; accent-color: var(--gold); }
 .closed-card h2 { margin-top: 0; }
+.configuration-grid { display: grid; grid-template-columns: minmax(460px, 1.1fr) minmax(390px, .9fr); align-items: start; gap: 24px; }
+.configuration-card { padding: 26px; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.form-grid label, .new-table-form label { color: var(--muted); font-size: .78rem; font-weight: 700; }
+.form-grid input, .new-table-form input { margin-top: 7px; }
+.form-grid .wide { grid-column: 1 / -1; }
+.open-toggle { display: flex; align-items: center; gap: 10px; margin: 20px 0; padding: 13px; border: 1px solid var(--line); border-radius: 10px; }
+.open-toggle input { width: 18px; height: 18px; accent-color: var(--gold); }
+.new-table-form { display: grid; grid-template-columns: 100px 1fr auto; align-items: end; gap: 10px; margin-bottom: 20px; }
+.table-list { display: grid; gap: 10px; }
+.table-row { display: grid; grid-template-columns: minmax(110px, 1fr) auto auto auto; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.table-row strong, .table-row small { display: block; }
+.table-row small { color: var(--muted); margin-top: 4px; }
+.compact-button { color: var(--gold); background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font-size: .75rem; }
+.empty-state { padding: 30px; text-align: center; color: var(--muted); }
+.empty-state h2 { color: var(--ink); }
 
 @media (max-width: 800px) {
   main { padding-top: 32px; }
   .workspace { grid-template-columns: 1fr; }
   .account-card { position: static; }
   .loader-grid { grid-template-columns: 1fr; }
+  .access-bar, .configuration-grid { grid-template-columns: 1fr; }
+  .access-bar small { grid-column: auto; }
   .api-indicator { display: none; }
+  .topnav { margin-right: 0; }
+  .table-row { grid-template-columns: 1fr auto; }
 }
 
 @media (max-width: 520px) {
   .topbar { padding: 0 16px; }
+  .brand span { display: none; }
+  .topnav button { padding: 7px 9px; }
   main { padding: 28px 14px 50px; }
   .card { border-radius: 14px; }
   .account-card, .payment-card { padding: 19px; }
@@ -126,5 +154,7 @@ fieldset { border: 0; padding: 0; margin: 0; }
   .mode-switch legend { grid-column: auto; }
   .field-row { grid-template-columns: 1fr 85px; }
   .field-row span { grid-column: 2; }
+  .form-grid, .new-table-form { grid-template-columns: 1fr; }
+  .form-grid .wide { grid-column: auto; }
   .amount-box strong { font-size: 1.45rem; }
 }

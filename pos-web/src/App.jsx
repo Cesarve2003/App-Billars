@@ -3,6 +3,7 @@ import { ApiError, apiConfig, getAccount } from './api.js';
 import { formatMoney } from './payment.js';
 import AccountView from './components/AccountView.jsx';
 import PaymentForm from './components/PaymentForm.jsx';
+import ConfigurationPage from './components/ConfigurationPage.jsx';
 
 const TOKEN_KEY = 'app-billars-pos-token';
 
@@ -14,6 +15,7 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [paymentResult, setPaymentResult] = useState(null);
+  const [screen, setScreen] = useState('cobros');
   const abortRef = useRef(null);
 
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -59,24 +61,33 @@ export default function App() {
           <img className="brand-logo" src="/logo.png" alt="" />
           <span><strong>App Billars</strong><small>POS · Cobros</small></span>
         </a>
+        <nav className="topnav" aria-label="Módulos principales">
+          <button className={screen === 'cobros' ? 'active' : ''} type="button" onClick={() => setScreen('cobros')}>Cobros</button>
+          <button className={screen === 'configuracion' ? 'active' : ''} type="button" onClick={() => setScreen('configuracion')}>Configuración</button>
+        </nav>
         <span className="api-indicator">API: {apiConfig.baseUrl || 'proxy local'}</span>
       </header>
 
       <main id="main">
         <section className="hero">
-          <span className="eyebrow">Caja segura</span>
-          <h1>Cobro y validación de transferencias</h1>
-          <p>Revise la cuenta, confirme la transferencia en la banca y adjunte el comprobante.</p>
+          <span className="eyebrow">{screen === 'cobros' ? 'Caja segura' : 'Control del establecimiento'}</span>
+          <h1>{screen === 'cobros' ? 'Cobro y validación de transferencias' : 'Configuración administrativa'}</h1>
+          <p>{screen === 'cobros' ? 'Revise la cuenta, confirme la transferencia en la banca y adjunte el comprobante.' : 'Administre los datos, la tarifa vigente y las mesas sin editar código.'}</p>
         </section>
 
-        <form className="session-loader card" onSubmit={loadAccount}>
+        <section className="access-bar card">
           <label htmlFor="token">Token de acceso</label>
+          <input id="token" type="password" autoComplete="off" placeholder="JWT del personal" value={token} onChange={(event) => setToken(event.target.value)} required />
+          <button className="secondary-button" type="button" onClick={() => sessionStorage.setItem(TOKEN_KEY, token.trim())} disabled={!token.trim()}>Usar sesión</button>
+          <small>Acceso temporal de desarrollo; será reemplazado por el inicio de sesión.</small>
+        </section>
+
+        {screen === 'cobros' ? <>
+        <form className="session-loader card" onSubmit={loadAccount}>
           <div className="loader-grid">
-            <input id="token" type="password" autoComplete="off" placeholder="JWT del cajero" value={token} onChange={(event) => setToken(event.target.value)} required />
             <input aria-label="ID de sesión" type="text" autoComplete="off" placeholder="UUID de la sesión" value={sessionInput} onChange={(event) => setSessionInput(event.target.value)} required />
             <button className="secondary-button" type="submit" disabled={loading || !token.trim() || !sessionInput.trim()}>{loading ? 'Cargando…' : 'Cargar cuenta'}</button>
           </div>
-          <small>El token se conserva solo durante esta pestaña.</small>
         </form>
 
         {error && <div className="alert alert-error page-alert" role="alert"><strong>{error.status ? `Error ${error.status}` : 'Sin conexión'}</strong><span>{error.message}</span></div>}
@@ -103,6 +114,7 @@ export default function App() {
             ) : <div className="card closed-card"><h2>Sesión finalizada</h2><p>El servidor no permite registrar más cobros en esta sesión.</p></div>}
           </div>
         )}
+        </> : <ConfigurationPage token={token.trim()} />}
       </main>
     </div>
   );

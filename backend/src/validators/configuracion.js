@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const tableParamsSchema = z.object({ mesaId: z.uuid() }).strict();
+
 const optionalText = (max) => z.string().trim().max(max).nullable().optional();
 
 export const establishmentConfigurationSchema = z.object({
@@ -15,4 +17,16 @@ export const establishmentConfigurationSchema = z.object({
   zona_horaria: z.string().trim().min(1).max(80).optional(),
   tarifa_hora_centavos: z.number().int().min(1).max(1000000).optional(),
   abierto: z.boolean().optional(),
+}).strict().refine((input) => Object.keys(input).length > 0, { message: 'Incluya al menos un cambio.' });
+
+export const createTableSchema = z.object({
+  numero: z.number().int().min(1).max(9999),
+  nombre: z.string().trim().min(1).max(80).nullable().optional(),
+}).strict();
+
+export const updateTableSchema = z.object({
+  numero: z.number().int().min(1).max(9999).optional(),
+  nombre: z.string().trim().min(1).max(80).nullable().optional(),
+  activo: z.boolean().optional(),
+  estado: z.enum(['DISPONIBLE', 'MANTENIMIENTO']).optional(),
 }).strict().refine((input) => Object.keys(input).length > 0, { message: 'Incluya al menos un cambio.' });

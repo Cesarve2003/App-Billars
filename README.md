@@ -11,10 +11,12 @@ Implementado y probado actualmente:
 - Base Git local en rama `main`.
 - API Express con aislamiento por establecimiento y roles ADMIN/CAJERO.
 - Configuración del establecimiento y tarifa editable solo por ADMIN, con auditoría.
+- Configuración de mesas: creación, activación y mantenimiento con protección de mesas ocupadas.
 - Cálculo de tiempo exacto en segundos y redondeo monetario `half-up` al centavo.
 - Split Bill del tiempo por monto monetario libre.
 - Catálogo/consumo/Kardex y corte de cobro anterior como base evolutiva.
 - Tema visual Dark Luxury y contrato reemplazable `pos-web/public/logo.png`.
+- Pantalla administrativa React conectada a la API de configuración.
 
 ## Aplicaciones
 
