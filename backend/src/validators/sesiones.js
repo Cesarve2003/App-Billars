@@ -36,4 +36,17 @@ export const extendSessionSchema = z.object({
   motivo: z.string().trim().min(3).max(500),
 }).strict();
 
+export const changeModalitySchema = z.object({
+  modalidad: z.enum(['LIBRE', 'PROGRAMADA']),
+  duracion_programada_segundos: z.number().int().min(60).max(86400).nullable().optional(),
+  motivo: z.string().trim().min(3).max(500),
+}).strict().superRefine((input, ctx) => {
+  if (input.modalidad === 'PROGRAMADA' && !input.duracion_programada_segundos) {
+    ctx.addIssue({ code: 'custom', path: ['duracion_programada_segundos'], message: 'Indique la nueva duración programada.' });
+  }
+  if (input.modalidad === 'LIBRE' && input.duracion_programada_segundos) {
+    ctx.addIssue({ code: 'custom', path: ['duracion_programada_segundos'], message: 'El tiempo libre no usa duración programada.' });
+  }
+});
+
 export const addPlayerSchema = player;

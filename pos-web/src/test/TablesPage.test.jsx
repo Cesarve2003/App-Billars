@@ -47,4 +47,39 @@ describe('TablesPage', () => {
       jugadores: [{ alias: 'Ana' }],
     });
   });
+
+  it('cambia modalidad y retira una apertura cancelada del tablero', async () => {
+    const session = {
+      sesion_id: 'session-2', mesa_id: 'table-2', numero_mesa: 2, estado_sesion: 'ACTIVA',
+      estado_mesa: 'OCUPADA', modalidad: 'LIBRE', duracion_programada_segundos: null,
+      segundos_facturables: 120, segundos_restantes: null, tiempo_saldo_centavos: 20,
+      jugadores: [{ id: 'player-2', alias: 'Luis', salida_en: null }],
+    };
+    const table = { id: 'table-2', numero: 2, nombre: null, activo: true, estado: 'OCUPADA', sesion: session };
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      if (url.endsWith('/mesas/estado')) return response({ mesas: [table] });
+      if (url.endsWith('/sesiones/session-2/cambiar-modalidad')) {
+        return response({ sesion: { ...session, modalidad: 'PROGRAMADA', duracion_programada_segundos: 3600, segundos_restantes: 3600 } });
+      }
+      if (url.endsWith('/sesiones/session-2/cancelar')) {
+        return response({ sesion: { ...session, estado_sesion: 'CANCELADA', estado_mesa: 'DISPONIBLE', tiempo_saldo_centavos: 0 } });
+      }
+      throw new Error(`URL inesperada: ${url} ${options.method ?? 'GET'}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(<TablesPage token="jwt-cajero" />);
+
+    await user.click(await screen.findByRole('button', { name: 'A programado' }));
+    expect(await screen.findByText('Modalidad cambiada a tiempo programado.')).toBeInTheDocument();
+    const changeCall = fetchMock.mock.calls.find(([url]) => url.endsWith('/cambiar-modalidad'));
+    expect(JSON.parse(changeCall[1].body)).toEqual({
+      modalidad: 'PROGRAMADA', duracion_programada_segundos: 3600,
+      motivo: 'Operación autorizada en mostrador',
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Cancelar apertura' }));
+    expect(await screen.findByText('Apertura cancelada y mesa liberada.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Abrir mesa' })).toBeInTheDocument();
+  });
 });

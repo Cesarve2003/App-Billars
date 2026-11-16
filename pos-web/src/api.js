@@ -158,8 +158,16 @@ export async function extendTableSession(token, sessionId, input) {
   return sessionAction(token, sessionId, 'extender', input);
 }
 
+export async function changeTableSessionModality(token, sessionId, input) {
+  return sessionAction(token, sessionId, 'cambiar-modalidad', input);
+}
+
 export async function stopTableSession(token, sessionId, motivo) {
   return sessionAction(token, sessionId, 'detener', { motivo });
+}
+
+export async function cancelTableSession(token, sessionId, motivo) {
+  return sessionAction(token, sessionId, 'cancelar', { motivo });
 }
 
 export async function addTablePlayer(token, sessionId, input) {

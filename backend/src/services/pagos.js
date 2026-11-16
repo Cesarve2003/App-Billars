@@ -100,6 +100,8 @@ export async function registerTransfer(pool, storage, { actor, sessionId, input,
       hora_cierre=CASE WHEN $2 THEN $3 ELSE hora_cierre END
       WHERE id=$4 AND establecimiento_id=$5`, [timeAmount, close, now, sessionId, actor.tenantId]);
     if (close) {
+      await client.query(`UPDATE sesion_segmentos_tiempo SET fin_en=$1
+        WHERE sesion_id=$2 AND establecimiento_id=$3 AND fin_en IS NULL`, [now, sessionId, actor.tenantId]);
       await client.query("UPDATE mesas SET estado='DISPONIBLE' WHERE id=$1 AND establecimiento_id=$2",
         [session.mesa_id, actor.tenantId]);
     }

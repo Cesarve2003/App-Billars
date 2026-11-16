@@ -28,11 +28,13 @@ Todas las rutas requieren `Authorization: Bearer <JWT>` de un `ADMIN` o `CAJERO`
 - `GET /api/sesiones/:sessionId`
 - `POST /api/sesiones/:sessionId/pausar` y `/reanudar` (solo ADMIN)
 - `POST /api/sesiones/:sessionId/extender`
+- `POST /api/sesiones/:sessionId/cambiar-modalidad`
 - `POST /api/sesiones/:sessionId/jugadores`
 - `DELETE /api/sesiones/:sessionId/jugadores/:playerId`
 - `POST /api/sesiones/:sessionId/detener`
+- `POST /api/sesiones/:sessionId/cancelar`
 
-Las sesiones admiten modalidad `LIBRE` o `PROGRAMADA`, entre 1 y 4 jugadores activos, pausa no facturable y tarifa histórica congelada al abrir. Al agotarse una sesión programada, el cálculo deja de crecer sin liberar la mesa.
+Las sesiones admiten modalidad `LIBRE` o `PROGRAMADA`, entre 1 y 4 jugadores activos, pausa no facturable y tarifa histórica congelada al abrir. Cada cambio de modalidad cierra el segmento anterior y abre uno nuevo sin recalcular el pasado. Al agotarse una sesión programada, el cálculo deja de crecer sin liberar la mesa. Una apertura solo puede cancelarse si no tiene consumos ni pagos.
 
 ### Cuenta y cobros
 

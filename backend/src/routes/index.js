@@ -21,8 +21,8 @@ import {
   updateProductSchema, updateSupplierSchema,
 } from '../validators/catalogo.js';
 import {
-  addPlayerSchema, extendSessionSchema, openSessionSchema, playerParamsSchema, reasonSchema,
-  sessionOperationParamsSchema, tableSessionParamsSchema,
+  addPlayerSchema, changeModalitySchema, extendSessionSchema, openSessionSchema, playerParamsSchema,
+  reasonSchema, sessionOperationParamsSchema, tableSessionParamsSchema,
 } from '../validators/sesiones.js';
 
 export function createApiRouter(dependencies) {
@@ -85,12 +85,16 @@ export function createApiRouter(dependencies) {
     validateParams(sessionOperationParamsSchema), sessions.resume);
   router.post('/sesiones/:sessionId/extender', validateParams(sessionOperationParamsSchema),
     validateBody(extendSessionSchema), sessions.extend);
+  router.post('/sesiones/:sessionId/cambiar-modalidad', validateParams(sessionOperationParamsSchema),
+    validateBody(changeModalitySchema), sessions.changeModality);
   router.post('/sesiones/:sessionId/jugadores', validateParams(sessionOperationParamsSchema),
     validateBody(addPlayerSchema), sessions.addPlayer);
   router.delete('/sesiones/:sessionId/jugadores/:playerId',
     validateParams(playerParamsSchema), sessions.removePlayer);
   router.post('/sesiones/:sessionId/detener', validateParams(sessionOperationParamsSchema),
     validateBody(reasonSchema), sessions.stop);
+  router.post('/sesiones/:sessionId/cancelar', validateParams(sessionOperationParamsSchema),
+    validateBody(reasonSchema), sessions.cancel);
   router.get('/sesiones/:sessionId/cuenta', validateParams(sessionParamsSchema), accounts.get);
   router.post('/sesiones/:sessionId/consumos', validateParams(sessionParamsSchema),
     validateBody(consumptionSchema), consumptions.post);

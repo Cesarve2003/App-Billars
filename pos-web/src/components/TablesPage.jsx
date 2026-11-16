@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
-  addTablePlayer, ApiError, extendTableSession, getOperationalTables, openTableSession,
-  pauseTableSession, removeTablePlayer, resumeTableSession, stopTableSession,
+  addTablePlayer, ApiError, cancelTableSession, changeTableSessionModality, extendTableSession,
+  getOperationalTables, openTableSession, pauseTableSession, removeTablePlayer,
+  resumeTableSession, stopTableSession,
 } from '../api.js';
-import { formatDuration, formatMoney, timeCost } from '../payment.js';
+import { formatDuration, formatMoney } from '../payment.js';
 
 function normalizeError(error) {
   return error instanceof ApiError ? error : new ApiError(0, 'RED_INDISPONIBLE', 'No se pudo conectar con el servidor.');
@@ -15,6 +16,7 @@ export default function TablesPage({ token }) {
   const [openForm, setOpenForm] = useState({ modalidad: 'LIBRE', minutos: '60', jugadores: '' });
   const [reason, setReason] = useState('Operación autorizada en mostrador');
   const [extension, setExtension] = useState('15');
+  const [programmedMinutes, setProgrammedMinutes] = useState('60');
   const [newPlayer, setNewPlayer] = useState('');
   const [playerTableId, setPlayerTableId] = useState('');
   const [loading, setLoading] = useState(true);
@@ -44,7 +46,7 @@ export default function TablesPage({ token }) {
 
   function replaceSession(session) {
     setTables((current) => current.map((table) => table.id === session.mesa_id
-      ? { ...table, estado: session.estado_mesa, sesion: session } : table));
+      ? { ...table, estado: session.estado_mesa, sesion: session.estado_sesion === 'CANCELADA' ? null : session } : table));
   }
 
   async function submitOpening(event) {
@@ -70,7 +72,17 @@ export default function TablesPage({ token }) {
     if (type === 'extend') updated = await perform(() => extendTableSession(token, sessionId, {
       segundos: Number.parseInt(extension, 10) * 60, motivo: reason,
     }), 'Tiempo programado extendido.');
+    if (type === 'mode') {
+      const target = table.sesion.modalidad === 'LIBRE' ? 'PROGRAMADA' : 'LIBRE';
+      updated = await perform(() => changeTableSessionModality(token, sessionId, {
+        modalidad: target,
+        duracion_programada_segundos: target === 'PROGRAMADA'
+          ? Number.parseInt(programmedMinutes, 10) * 60 : null,
+        motivo: reason,
+      }), `Modalidad cambiada a ${target === 'LIBRE' ? 'tiempo libre' : 'tiempo programado'}.`);
+    }
     if (type === 'stop') updated = await perform(() => stopTableSession(token, sessionId, reason), 'Tiempo detenido; cuenta pendiente de cobro.');
+    if (type === 'cancel') updated = await perform(() => cancelTableSession(token, sessionId, reason), 'Apertura cancelada y mesa liberada.');
     if (updated) replaceSession(updated);
   }
 
@@ -118,6 +130,7 @@ export default function TablesPage({ token }) {
           <div className="form-grid">
             <label className="wide">Motivo<input value={reason} onChange={(event) => setReason(event.target.value)} /></label>
             <label>Extensión (minutos)<input type="number" min="1" value={extension} onChange={(event) => setExtension(event.target.value)} /></label>
+            <label>Nuevo programado (minutos)<input type="number" min="1" max="1440" value={programmedMinutes} onChange={(event) => setProgrammedMinutes(event.target.value)} /></label>
             <label>Mesa para jugador<select value={playerTableId} onChange={(event) => setPlayerTableId(event.target.value)}>{tables.filter((table) => table.sesion && table.sesion.estado_sesion !== 'POR_COBRAR').map((table) => <option key={table.id} value={table.id}>Mesa {table.numero}</option>)}</select></label>
             <label>Nuevo jugador<input value={newPlayer} onChange={(event) => setNewPlayer(event.target.value)} /><button className="compact-button nested-button" type="button" disabled={!newPlayer.trim() || !playerTableId} onClick={() => addPlayer(tables.find((table) => table.id === playerTableId))}>Agregar jugador</button></label>
           </div>
@@ -147,7 +160,9 @@ function TableCard({ table, onOpen, onAction, onRemovePlayer }) {
       <div className="table-actions">
         {session.estado_sesion === 'PAUSADA' ? <button type="button" onClick={() => onAction('resume')}>Reanudar</button> : session.estado_sesion !== 'POR_COBRAR' && <button type="button" onClick={() => onAction('pause')}>Pausar</button>}
         {session.modalidad === 'PROGRAMADA' && session.estado_sesion !== 'POR_COBRAR' && <button type="button" onClick={() => onAction('extend')}>Extender</button>}
+        {session.estado_sesion !== 'POR_COBRAR' && <button type="button" onClick={() => onAction('mode')}>{session.modalidad === 'LIBRE' ? 'A programado' : 'A libre'}</button>}
         {session.estado_sesion !== 'POR_COBRAR' && <button type="button" onClick={() => onAction('stop')}>Detener</button>}
+        {session.estado_sesion !== 'POR_COBRAR' && <button className="danger-action" type="button" onClick={() => onAction('cancel')}>Cancelar apertura</button>}
       </div>
     </article>
   );

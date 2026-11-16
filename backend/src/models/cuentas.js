@@ -13,7 +13,14 @@ export async function findSession(client, sessionId, tenantId, lock = false) {
     WHERE s.id = $1 AND s.establecimiento_id = $2 ${lock ? 'FOR UPDATE OF s, m' : ''}
   `, [sessionId, tenantId]);
   assert(rows[0], 404, 'SESION_NO_ENCONTRADA', 'La sesión no existe en este local.');
-  return rows[0];
+  const { rows: segments } = await client.query(`SELECT id,modalidad,inicio_en,fin_en,
+    duracion_programada_segundos,tarifa_hora_centavos,motivo
+    FROM sesion_segmentos_tiempo WHERE sesion_id=$1 AND establecimiento_id=$2
+    ORDER BY inicio_en,id`, [sessionId, tenantId]);
+  const { rows: pauses } = await client.query(`SELECT id,inicio_en,fin_en
+    FROM sesion_pausas WHERE sesion_id=$1 AND establecimiento_id=$2 ORDER BY inicio_en,id`,
+  [sessionId, tenantId]);
+  return { ...rows[0], segmentos_tiempo: segments, pausas: pauses };
 }
 
 export async function findConsumptions(client, sessionId, tenantId) {

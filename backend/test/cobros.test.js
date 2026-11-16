@@ -10,7 +10,8 @@ import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { timeCost } from '../src/services/cuentas.js';
 import {
-  addPlayer, extendSession, openSession, pauseSession, readSession, removePlayer, resumeSession, stopSession,
+  addPlayer, cancelSession, changeSessionModality, extendSession, openSession, pauseSession, readSession,
+  removePlayer, resumeSession, stopSession,
 } from '../src/services/sesiones.js';
 import { dispatchOutboxOnce } from '../src/sockets/outbox.js';
 
@@ -30,7 +31,8 @@ const ids = {
 };
 const secret = 'secreto-de-integracion-con-mas-de-32-caracteres';
 const jwtConfig = { secret, issuer: 'test', audience: 'pos-test' };
-const migrationPath = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'db', 'migrations', '001_cobros.sql');
+const migrationPaths = ['001_cobros.sql', '002_segmentos_sesion.sql'].map((name) =>
+  join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'db', 'migrations', name));
 
 class TestPool {
   constructor(db) { this.db = db; }
@@ -62,7 +64,7 @@ function token(userId = ids.admin, tenantId = ids.tenant, role = 'ADMIN') {
 
 async function setup() {
   const db = new PGlite();
-  await db.exec(await readFile(migrationPath, 'utf8'));
+  for (const migrationPath of migrationPaths) await db.exec(await readFile(migrationPath, 'utf8'));
   await db.query(`INSERT INTO establecimientos (id,nombre) VALUES ($1,'Principal'),($2,'Otro')`, [ids.tenant, ids.otherTenant]);
   await db.query(`INSERT INTO usuarios (id,nombre) VALUES ($1,'Admin'),($2,'Otro admin'),($3,'Cajero')`,
     [ids.admin, ids.otherAdmin, ids.cashier]);
@@ -272,6 +274,56 @@ test('controla sesión programada, pausa no facturable, jugadores y cierre de ti
   }, clock);
   assert.equal(stopped.estado_sesion, 'POR_COBRAR');
   assert.equal(stopped.estado_mesa, 'OCUPADA');
+});
+
+test('cambia modalidad conservando segmentos y cancela solo aperturas sin movimientos', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await context.db.query(`INSERT INTO mesas (id,establecimiento_id,numero,estado)
+    VALUES ($1,$2,2,'DISPONIBLE')`, [ids.secondTable, ids.tenant]);
+  const actor = { userId: ids.cashier, tenantId: ids.tenant, role: 'CAJERO' };
+  let now = new Date('2026-11-16T15:00:00.000Z');
+  const clock = () => new Date(now);
+  const opened = await openSession(context.pool, {
+    actor, tableId: ids.secondTable, input: { modalidad: 'LIBRE', jugadores: [{ alias: 'Sofía' }] },
+  }, clock);
+
+  now = new Date('2026-11-16T15:01:00.000Z');
+  const programmed = await changeSessionModality(context.pool, {
+    actor, sessionId: opened.sesion_id,
+    input: { modalidad: 'PROGRAMADA', duracion_programada_segundos: 120, motivo: 'Solicitud de la mesa' },
+  }, clock);
+  assert.equal(programmed.segmentos_tiempo.length, 2);
+  assert.equal(programmed.segmentos_tiempo[0].segundos_facturables, 60);
+  assert.equal(programmed.segundos_restantes, 120);
+
+  now = new Date('2026-11-16T15:02:30.000Z');
+  const freeAgain = await changeSessionModality(context.pool, {
+    actor, sessionId: opened.sesion_id,
+    input: { modalidad: 'LIBRE', duracion_programada_segundos: null, motivo: 'Continuar sin límite' },
+  }, clock);
+  assert.equal(freeAgain.segmentos_tiempo.length, 3);
+  assert.deepEqual(freeAgain.segmentos_tiempo.map((segment) => segment.segundos_facturables), [60, 90, 0]);
+  assert.equal(freeAgain.segundos_facturables, 150);
+
+  now = new Date('2026-11-16T15:03:00.000Z');
+  const cancelled = await cancelSession(context.pool, {
+    actor, sessionId: opened.sesion_id, reason: 'Apertura realizada en mesa equivocada',
+  }, clock);
+  assert.equal(cancelled.estado_sesion, 'CANCELADA');
+  assert.equal(cancelled.estado_mesa, 'DISPONIBLE');
+  assert.equal(cancelled.segundos_facturables, 0);
+  assert.equal(cancelled.tiempo_saldo_centavos, 0);
+
+  await addConsumption(context).expect(201);
+  await assert.rejects(() => cancelSession(context.pool, {
+    actor, sessionId: ids.session, reason: 'Intento inválido con consumo',
+  }, clock), (error) => error.code === 'SESION_CON_MOVIMIENTOS');
+  const audits = await context.db.query(`SELECT accion FROM auditoria
+    WHERE entidad_id=$1 ORDER BY creado_en`, [opened.sesion_id]);
+  assert.deepEqual(audits.rows.map((row) => row.accion), [
+    'SESION_ABIERTA', 'SESION_MODALIDAD_CAMBIADA', 'SESION_MODALIDAD_CAMBIADA', 'SESION_CANCELADA',
+  ]);
 });
 
 test('aísla las cuentas por establecimiento y exige membresía JWT activa', async (t) => {

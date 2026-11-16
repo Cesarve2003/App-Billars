@@ -1,6 +1,6 @@
 import {
-  addPlayer, extendSession, listOperationalTables, openSession, pauseSession, readSession,
-  removePlayer, resumeSession, stopSession,
+  addPlayer, cancelSession, changeSessionModality, extendSession, listOperationalTables,
+  openSession, pauseSession, readSession, removePlayer, resumeSession, stopSession,
 } from '../services/sesiones.js';
 
 export function createSessionController({ pool }) {
@@ -19,6 +19,9 @@ export function createSessionController({ pool }) {
     extend: async (req, res) => res.json({ sesion: await extendSession(pool, {
       actor: req.actor, sessionId: req.params.sessionId, input: req.validatedBody,
     }) }),
+    changeModality: async (req, res) => res.json({ sesion: await changeSessionModality(pool, {
+      actor: req.actor, sessionId: req.params.sessionId, input: req.validatedBody,
+    }) }),
     addPlayer: async (req, res) => res.status(201).json({ sesion: await addPlayer(pool, {
       actor: req.actor, sessionId: req.params.sessionId, input: req.validatedBody,
     }) }),
@@ -26,6 +29,9 @@ export function createSessionController({ pool }) {
       actor: req.actor, sessionId: req.params.sessionId, playerId: req.params.playerId,
     }) }),
     stop: async (req, res) => res.json({ sesion: await stopSession(pool, {
+      actor: req.actor, sessionId: req.params.sessionId, reason: req.validatedBody.motivo,
+    }) }),
+    cancel: async (req, res) => res.json({ sesion: await cancelSession(pool, {
       actor: req.actor, sessionId: req.params.sessionId, reason: req.validatedBody.motivo,
     }) }),
   };

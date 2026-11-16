@@ -16,6 +16,8 @@ Implementado y probado actualmente:
 - Inventario Kardex: entradas con proveedor/costo/observación y ajustes físicos auditados.
 - Operación de mesas con sesiones libres o programadas, jugadores activos y cronómetros en segundos.
 - Pausas no facturables y aperturas retroactivas restringidas a ADMIN; extensiones para ADMIN/CAJERO.
+- Conversión `LIBRE ↔ PROGRAMADA` mediante segmentos históricos; cada tramo conserva modalidad, duración y tarifa.
+- Cancelación auditada de aperturas erróneas por ADMIN/CAJERO, únicamente sin consumos ni pagos.
 - El tiempo programado se congela al agotarse y la mesa continúa ocupada hasta saldar la cuenta.
 - Cálculo de tiempo exacto en segundos y redondeo monetario `half-up` al centavo.
 - Split Bill del tiempo por monto monetario libre.

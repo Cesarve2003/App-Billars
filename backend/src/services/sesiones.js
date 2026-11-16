@@ -48,6 +48,14 @@ export async function openSession(pool, { actor, tableId, input }, clock = () =>
       input.modalidad === 'PROGRAMADA' ? input.duracion_programada_segundos : null,
       start, establishment[0].tarifa_hora_centavos,
     ]);
+    await client.query(`INSERT INTO sesion_segmentos_tiempo
+      (id,sesion_id,establecimiento_id,modalidad,inicio_en,duracion_programada_segundos,
+       tarifa_hora_centavos,creado_por,motivo)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'Apertura de sesión')`, [
+      randomUUID(), id, actor.tenantId, input.modalidad, start,
+      input.modalidad === 'PROGRAMADA' ? input.duracion_programada_segundos : null,
+      establishment[0].tarifa_hora_centavos, actor.userId,
+    ]);
     for (const item of input.jugadores) {
       await client.query(`INSERT INTO sesion_jugadores
         (id,sesion_id,establecimiento_id,usuario_id,alias,entrada_en) VALUES ($1,$2,$3,$4,$5,$6)`,
@@ -124,9 +132,64 @@ export async function extendSession(pool, { actor, sessionId, input }, clock = (
     await client.query(`UPDATE sesiones_juego SET duracion_programada_segundos=$1,
       estado=CASE WHEN estado='AGOTADA' THEN 'ACTIVA' ELSE estado END,version=version+1
       WHERE id=$2 AND establecimiento_id=$3`, [duration, sessionId, actor.tenantId]);
+    const { rows: extendedSegments } = await client.query(`UPDATE sesion_segmentos_tiempo
+      SET duracion_programada_segundos=$1
+      WHERE sesion_id=$2 AND establecimiento_id=$3 AND fin_en IS NULL AND modalidad='PROGRAMADA'
+      RETURNING id`,
+    [duration, sessionId, actor.tenantId]);
+    assert(extendedSegments.length === 1, 409, 'SEGMENTO_INCONSISTENTE',
+      'No se encontró el segmento programado activo.');
     await audit(client, actor, 'SESION_EXTENDIDA', sessionId, {
       segundos_agregados: input.segundos, duracion_anterior: session.duracion_programada_segundos,
       duracion_nueva: duration, motivo: input.motivo,
+    });
+    await client.query('COMMIT');
+    return readSession(pool, sessionId, actor.tenantId, clock);
+  } catch (error) { await rollback(client); throw error; } finally { client.release(); }
+}
+
+export async function changeSessionModality(pool, { actor, sessionId, input }, clock = () => new Date()) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const session = await findSession(client, sessionId, actor.tenantId, true);
+    assert(['ACTIVA', 'PAUSADA', 'AGOTADA'].includes(session.estado), 409,
+      'SESION_NO_CONVERTIBLE', 'La sesión no permite cambiar modalidad en su estado actual.');
+    assert(session.modalidad !== input.modalidad, 409, 'MODALIDAD_SIN_CAMBIOS',
+      'La sesión ya utiliza esa modalidad.');
+    const now = clock();
+    let { rows: openSegments } = await client.query(`SELECT id,modalidad,duracion_programada_segundos
+      FROM sesion_segmentos_tiempo WHERE sesion_id=$1 AND establecimiento_id=$2 AND fin_en IS NULL FOR UPDATE`,
+    [sessionId, actor.tenantId]);
+    if (!openSegments[0]) {
+      const legacyId = randomUUID();
+      await client.query(`INSERT INTO sesion_segmentos_tiempo
+        (id,sesion_id,establecimiento_id,modalidad,inicio_en,duracion_programada_segundos,
+         tarifa_hora_centavos,motivo)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,'Compatibilidad de sesión')`, [
+        legacyId, sessionId, actor.tenantId, session.modalidad, session.hora_inicio,
+        session.duracion_programada_segundos, session.tarifa_hora_centavos,
+      ]);
+      openSegments = [{ id: legacyId, modalidad: session.modalidad,
+        duracion_programada_segundos: session.duracion_programada_segundos }];
+    }
+    await client.query('UPDATE sesion_segmentos_tiempo SET fin_en=$1 WHERE id=$2', [now, openSegments[0].id]);
+    const duration = input.modalidad === 'PROGRAMADA' ? input.duracion_programada_segundos : null;
+    const newSegmentId = randomUUID();
+    await client.query(`INSERT INTO sesion_segmentos_tiempo
+      (id,sesion_id,establecimiento_id,modalidad,inicio_en,duracion_programada_segundos,
+       tarifa_hora_centavos,creado_por,motivo)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [
+      newSegmentId, sessionId, actor.tenantId, input.modalidad, now, duration,
+      session.tarifa_hora_centavos, actor.userId, input.motivo,
+    ]);
+    await client.query(`UPDATE sesiones_juego SET modalidad=$1,duracion_programada_segundos=$2,
+      estado=CASE WHEN estado='AGOTADA' THEN 'ACTIVA' ELSE estado END,version=version+1
+      WHERE id=$3 AND establecimiento_id=$4`, [input.modalidad, duration, sessionId, actor.tenantId]);
+    await audit(client, actor, 'SESION_MODALIDAD_CAMBIADA', sessionId, {
+      segmento_anterior_id: openSegments[0].id, segmento_nuevo_id: newSegmentId,
+      modalidad_anterior: session.modalidad, duracion_anterior: session.duracion_programada_segundos,
+      modalidad_nueva: input.modalidad, duracion_nueva: duration, motivo: input.motivo,
     });
     await client.query('COMMIT');
     return readSession(pool, sessionId, actor.tenantId, clock);
@@ -189,9 +252,44 @@ export async function stopSession(pool, { actor, sessionId, reason }, clock = ()
     await client.query(`UPDATE sesiones_juego SET estado='POR_COBRAR',hora_fin_facturable=$1,
       motivo_cierre=$2,version=version+1 WHERE id=$3 AND establecimiento_id=$4`,
     [now, reason, sessionId, actor.tenantId]);
+    await client.query(`UPDATE sesion_segmentos_tiempo SET fin_en=$1
+      WHERE sesion_id=$2 AND establecimiento_id=$3 AND fin_en IS NULL`, [now, sessionId, actor.tenantId]);
     await client.query(`UPDATE sesion_jugadores SET salida_en=COALESCE(salida_en,$1)
       WHERE sesion_id=$2 AND establecimiento_id=$3`, [now, sessionId, actor.tenantId]);
     await audit(client, actor, 'SESION_DETENIDA', sessionId, { motivo: reason, hora_fin_facturable: now.toISOString() });
+    await client.query('COMMIT');
+    return readSession(pool, sessionId, actor.tenantId, clock);
+  } catch (error) { await rollback(client); throw error; } finally { client.release(); }
+}
+
+export async function cancelSession(pool, { actor, sessionId, reason }, clock = () => new Date()) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const session = await findSession(client, sessionId, actor.tenantId, true);
+    assert(['ACTIVA', 'PAUSADA', 'AGOTADA'].includes(session.estado), 409,
+      'SESION_NO_CANCELABLE', 'Solo puede cancelar una apertura que todavía esté en operación.');
+    const { rows: activity } = await client.query(`SELECT
+      (SELECT count(*)::int FROM detalle_consumos WHERE sesion_id=$1 AND establecimiento_id=$2) AS consumos,
+      (SELECT count(*)::int FROM transacciones_pago WHERE sesion_id=$1 AND establecimiento_id=$2) AS pagos`,
+    [sessionId, actor.tenantId]);
+    assert(activity[0].consumos === 0 && activity[0].pagos === 0, 409,
+      'SESION_CON_MOVIMIENTOS', 'No puede cancelar una sesión con consumos o pagos registrados.');
+    const now = clock();
+    await client.query(`UPDATE sesion_pausas SET fin_en=COALESCE(fin_en,$1),finalizado_por=COALESCE(finalizado_por,$2)
+      WHERE sesion_id=$3 AND establecimiento_id=$4`, [now, actor.userId, sessionId, actor.tenantId]);
+    await client.query(`UPDATE sesion_segmentos_tiempo SET fin_en=$1
+      WHERE sesion_id=$2 AND establecimiento_id=$3 AND fin_en IS NULL`, [now, sessionId, actor.tenantId]);
+    await client.query(`UPDATE sesion_jugadores SET salida_en=COALESCE(salida_en,$1)
+      WHERE sesion_id=$2 AND establecimiento_id=$3`, [now, sessionId, actor.tenantId]);
+    await client.query(`UPDATE sesiones_juego SET estado='CANCELADA',hora_fin_facturable=$1,hora_cierre=$1,
+      motivo_cierre=$2,version=version+1 WHERE id=$3 AND establecimiento_id=$4`,
+    [now, reason, sessionId, actor.tenantId]);
+    await client.query("UPDATE mesas SET estado='DISPONIBLE' WHERE id=$1 AND establecimiento_id=$2",
+      [session.mesa_id, actor.tenantId]);
+    await audit(client, actor, 'SESION_CANCELADA', sessionId, {
+      mesa_id: session.mesa_id, motivo: reason, hora_cancelacion: now.toISOString(),
+    });
     await client.query('COMMIT');
     return readSession(pool, sessionId, actor.tenantId, clock);
   } catch (error) { await rollback(client); throw error; } finally { client.release(); }

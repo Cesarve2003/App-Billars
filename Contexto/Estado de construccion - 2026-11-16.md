@@ -18,32 +18,33 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 10. Alerta lógica cuando restan 2 minutos y congelación del cobro al agotarse el tiempo programado.
 11. Detención de tiempo con cuenta en `POR_COBRAR`; la mesa permanece ocupada hasta saldo cero.
 12. Pantalla POS de mesas con apertura, cronómetros, jugadores y acciones operativas.
+13. Cambio `LIBRE ↔ PROGRAMADA` conservando segmentos históricos con modalidad, duración y tarifa.
+14. Cancelación auditada por ADMIN/CAJERO, bloqueada cuando existen consumos o pagos.
 
 ## Persistencia local
 
 - `001_cobros.sql` fue aplicada sobre una base limpia recreada antes de existir información del negocio.
-- Desde este punto, `001_cobros.sql` queda congelada. Todo cambio de esquema se implementará en migraciones nuevas y secuenciales.
+- `001_cobros.sql` está congelada. La primera evolución se aplicó como `002_segmentos_sesion.sql`, que incorpora segmentos históricos y migra sesiones preexistentes.
 - El bootstrap local crea solo `App Billars` y el ADMIN técnico. No crea mesas, productos, sesiones ni transacciones ficticias.
 - PostgreSQL local es la autoridad operativa prevista; la sincronización cloud se implementará posteriormente mediante outbox/inbox e idempotencia.
 
 ## Validación ejecutada
 
-- Backend: 10 pruebas integradas aprobadas.
-- Frontend: 16 pruebas aprobadas.
+- Backend: 11 pruebas integradas aprobadas.
+- Frontend: 17 pruebas aprobadas.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.
 - Flujo comprobado contra PostgreSQL real: crear mesa temporal, abrir sesión programada, pausar, reanudar, extender, agregar/retirar jugador y detener.
 - Resultado real: sesión en `POR_COBRAR` y mesa todavía `OCUPADA`.
 - Los registros temporales de la prueba real fueron eliminados; la base quedó sin mesas ni sesiones demo.
+- Flujo real adicional: conversión de modalidad conservando 120 segundos previos y cancelación con saldo cero/mesa disponible.
 
 ## Pendiente inmediato
 
-1. Cambio de modalidad preservando segmentos históricos de facturación.
-2. Cancelación auditada de aperturas erróneas sin consumos ni pagos.
-3. Caja obligatoria y rediseño de transferencias: pendiente 15 minutos, número único, imagen opcional, reserva de conceptos y aprobación.
-4. Autenticación real para sustituir el token manual de desarrollo.
-5. Eventos Socket.io de cronómetro y actualización de mesa.
-6. Aplicación móvil Android y notificaciones FCM.
+1. Caja obligatoria y rediseño de transferencias: pendiente 15 minutos, número único, imagen opcional, reserva de conceptos y aprobación.
+2. Autenticación real para sustituir el token manual de desarrollo.
+3. Eventos Socket.io de cronómetro y actualización de mesa.
+4. Aplicación móvil Android y notificaciones FCM.
 
 ## Riesgos y límites conocidos
 

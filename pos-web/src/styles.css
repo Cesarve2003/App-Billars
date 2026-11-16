@@ -173,6 +173,7 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .player-list button { border: 0; background: transparent; color: #ff8b7c; padding: 0; }
 .table-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
 .table-actions button { border: 1px solid var(--line); background: #111214; color: var(--gold); border-radius: 8px; padding: 8px 5px; font-size: .75rem; }
+.table-actions .danger-action { color: #ff8b7c; border-color: rgba(255, 139, 124, .35); }
 .session-agotada::before { background: #ff8b7c; }
 .session-pausada::before { background: var(--gold-dark); }
 .operation-panel { padding: 24px; }
