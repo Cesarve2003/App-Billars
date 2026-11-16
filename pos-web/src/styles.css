@@ -168,6 +168,8 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .clock-display { margin: 20px 0 8px; font-size: clamp(2rem, 5vw, 3.2rem); color: var(--gold); font-variant-numeric: tabular-nums; font-weight: 800; letter-spacing: .04em; }
 .table-metrics { display: flex; justify-content: space-between; color: var(--muted); font-size: .8rem; }
 .table-metrics strong { color: var(--ink); }
+.consumption-summary { display: flex; justify-content: space-between; margin-top: 9px; color: var(--muted); font-size: .8rem; }
+.consumption-summary strong { color: var(--ink); }
 .player-list { display: flex; flex-wrap: wrap; gap: 7px; margin: 17px 0; }
 .player-list > span { display: flex; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 999px; background: #22242a; font-size: .75rem; }
 .player-list button { border: 0; background: transparent; color: #ff8b7c; padding: 0; }
@@ -182,6 +184,9 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .compact-operations { max-width: 760px; }
 .operation-help { color: var(--muted); margin: -4px 0 18px; line-height: 1.55; }
 .operation-panel label small { color: var(--muted); font-weight: 400; }
+.order-panel { border-color: rgba(245, 196, 81, .35); }
+.order-panel .form-grid { align-items: end; }
+.order-panel .primary-button { margin-top: 0; }
 .nested-button { margin-top: 8px; width: 100%; }
 .cash-page { display: grid; gap: 20px; }
 .cash-open { max-width: 520px; }

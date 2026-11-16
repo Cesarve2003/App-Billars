@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
   addTablePlayer, ApiError, cancelTableSession, changeTableSessionModality, extendTableSession,
-  getOperationalTables, openTableSession, pauseTableSession, removeTablePlayer,
-  resumeTableSession, stopTableSession,
+  getCatalogProducts, getOperationalTables, openTableSession, pauseTableSession, removeTablePlayer,
+  registerSessionConsumption, resumeTableSession, stopTableSession,
 } from '../api.js';
 import { formatDuration, formatMoney } from '../payment.js';
 
@@ -19,6 +19,9 @@ export default function TablesPage({ token, onCharge = () => {} }) {
   const [programmedMinutes, setProgrammedMinutes] = useState('60');
   const [newPlayer, setNewPlayer] = useState('');
   const [playerTableId, setPlayerTableId] = useState('');
+  const [orderingTableId, setOrderingTableId] = useState('');
+  const [products, setProducts] = useState([]);
+  const [order, setOrder] = useState({ producto_id: '', cantidad: '1' });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [message, setMessage] = useState('');
@@ -102,6 +105,33 @@ export default function TablesPage({ token, onCharge = () => {} }) {
     if (updated) replaceSession(updated);
   }
 
+  async function startOrder(table) {
+    setOrderingTableId(table.id);
+    setError(null); setMessage('');
+    if (products.length) return;
+    try {
+      const loaded = await getCatalogProducts(token);
+      setProducts(loaded);
+      setOrder((current) => ({ ...current,
+        producto_id: current.producto_id || loaded.find((product) => product.activo && product.stock > 0)?.id || '',
+      }));
+    } catch (requestError) { setError(normalizeError(requestError)); }
+  }
+
+  async function submitOrder(event) {
+    event.preventDefault();
+    const table = tables.find((item) => item.id === orderingTableId);
+    if (!table?.sesion) return;
+    const result = await perform(() => registerSessionConsumption(token, table.sesion.sesion_id, {
+      producto_id: order.producto_id, cantidad: Number.parseInt(order.cantidad, 10),
+    }), 'Bebida agregada a la cuenta y descontada del inventario.');
+    if (!result) return;
+    replaceSession({ ...result.cuenta, jugadores: table.sesion.jugadores });
+    setProducts((current) => current.map((product) => product.id === order.producto_id
+      ? { ...product, stock: result.stock_actual } : product));
+    setOrder((current) => ({ ...current, cantidad: '1' }));
+  }
+
   if (!token) return <div className="card empty-state"><h2>Control de mesas</h2><p>Ingrese un token de personal para cargar la operación real.</p></div>;
 
   const operableTables = tables.filter((table) => table.sesion && table.sesion.estado_sesion !== 'POR_COBRAR');
@@ -119,6 +149,7 @@ export default function TablesPage({ token, onCharge = () => {} }) {
       <div className="tables-board">
         {tables.map((table) => <TableCard key={table.id} table={table} onOpen={() => setOpening(table)}
           now={clockNow} onCharge={() => onCharge(table.sesion?.sesion_id)}
+          onOrder={() => startOrder(table)}
           onAction={(type) => action(table, type)} onRemovePlayer={(id) => removePlayer(table, id)} />)}
         {!tables.length && !loading && <div className="card empty-state">Cree y active mesas desde Configuración.</div>}
       </div>
@@ -134,6 +165,22 @@ export default function TablesPage({ token, onCharge = () => {} }) {
           <button className="primary-button">Iniciar sesión</button>
         </form>
       )}
+
+      {orderingTableId && (() => {
+        const table = tables.find((item) => item.id === orderingTableId);
+        const availableProducts = products.filter((product) => product.activo && product.stock > 0);
+        const selectedProduct = products.find((product) => product.id === order.producto_id);
+        return (
+          <form className="card operation-panel order-panel" onSubmit={submitOrder}>
+            <div className="section-heading"><div><span className="eyebrow">Comanda</span><h2>Agregar bebida a Mesa {table?.numero}</h2></div><button className="compact-button" type="button" onClick={() => setOrderingTableId('')}>Cerrar</button></div>
+            {availableProducts.length ? <div className="form-grid">
+              <label>Producto<select aria-label="Producto para la mesa" value={order.producto_id} onChange={(event) => setOrder((current) => ({ ...current, producto_id: event.target.value }))} required><option value="">Seleccione</option>{availableProducts.map((product) => <option key={product.id} value={product.id}>{product.nombre} · {formatMoney(product.precio_centavos)} · stock {product.stock}</option>)}</select></label>
+              <label>Cantidad<input aria-label="Cantidad para la mesa" type="number" min="1" max={selectedProduct?.stock ?? 1} value={order.cantidad} onChange={(event) => setOrder((current) => ({ ...current, cantidad: event.target.value }))} required /></label>
+              <button className="primary-button" disabled={!order.producto_id}>Agregar a la cuenta</button>
+            </div> : <p className="muted">No hay productos activos con stock. Registre una entrada desde Catálogo.</p>}
+          </form>
+        );
+      })()}
 
       {operableTables.length > 0 && (
         <section className="card operation-panel compact-operations">
@@ -152,7 +199,7 @@ export default function TablesPage({ token, onCharge = () => {} }) {
   );
 }
 
-function TableCard({ table, now, onOpen, onCharge, onAction, onRemovePlayer }) {
+function TableCard({ table, now, onOpen, onCharge, onOrder, onAction, onRemovePlayer }) {
   const session = table.sesion;
   if (!session) return (
     <article className="card billiard-table available-table">
@@ -170,6 +217,7 @@ function TableCard({ table, now, onOpen, onCharge, onAction, onRemovePlayer }) {
       <h2>{table.nombre || `Mesa ${table.numero}`}</h2>
       <div className="clock-display">{formatDuration(seconds)}</div>
       <div className="table-metrics"><span>{session.modalidad}</span><strong>{formatMoney(session.tiempo_saldo_centavos)}</strong></div>
+      <div className="consumption-summary"><span>Consumos</span><strong>{formatMoney((session.consumos ?? []).reduce((sum, item) => sum + item.saldo_centavos, 0))}</strong></div>
       <div className="player-list">{activePlayers.map((player) => <span key={player.id}>{player.alias}{activePlayers.length > 1 && <button type="button" aria-label={`Retirar a ${player.alias}`} onClick={() => onRemovePlayer(player.id)}>×</button>}</span>)}</div>
       <div className="table-actions">
         {session.estado_sesion === 'PAUSADA' ? <button type="button" onClick={() => onAction('resume')}>Reanudar</button> : session.estado_sesion !== 'POR_COBRAR' && <button type="button" onClick={() => onAction('pause')}>Pausar</button>}
@@ -177,6 +225,7 @@ function TableCard({ table, now, onOpen, onCharge, onAction, onRemovePlayer }) {
         {session.estado_sesion !== 'POR_COBRAR' && <button type="button" onClick={() => onAction('mode')}>{session.modalidad === 'LIBRE' ? 'A programado' : 'A libre'}</button>}
         {session.estado_sesion !== 'POR_COBRAR' && <button type="button" onClick={() => onAction('stop')}>Detener</button>}
         {session.estado_sesion !== 'POR_COBRAR' && <button className="danger-action" type="button" onClick={() => onAction('cancel')}>Cancelar apertura</button>}
+        {['ACTIVA', 'AGOTADA'].includes(visibleState) && <button type="button" onClick={onOrder}>Agregar bebida</button>}
         <button className="charge-action" type="button" onClick={onCharge}>Ir a cobrar</button>
       </div>
     </article>

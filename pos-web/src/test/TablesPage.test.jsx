@@ -112,4 +112,44 @@ describe('TablesPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Ir a cobrar' }));
     expect(onCharge).toHaveBeenCalledWith('session-charge');
   });
+
+  it('agrega una bebida a la mesa y descuenta su stock', async () => {
+    const session = {
+      sesion_id: 'session-order', mesa_id: 'table-order', estado_sesion: 'ACTIVA',
+      estado_mesa: 'OCUPADA', modalidad: 'LIBRE', segundos_facturables: 60,
+      tiempo_saldo_centavos: 10, consumos: [],
+      jugadores: [{ id: 'player-order', alias: 'Cliente', salida_en: null }],
+    };
+    const product = { id: 'product-cola', nombre: 'Cola', precio_centavos: 150, stock: 5, activo: true };
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      if (url.endsWith('/mesas/estado')) return response({ mesas: [{
+        id: 'table-order', numero: 4, activo: true, estado: 'OCUPADA', sesion: session,
+      }] });
+      if (url.endsWith('/catalogo/productos')) return response({ productos: [product] });
+      if (url.endsWith('/sesiones/session-order/consumos') && options.method === 'POST') {
+        return response({
+          stock_actual: 3,
+          cuenta: { ...session, version: 2, consumos: [{
+            id: 'consumption-1', nombre: 'Cola', cantidad: 2, pendiente: 2,
+            precio_unitario_centavos: 150, saldo_centavos: 300,
+          }] },
+        }, 201);
+      }
+      throw new Error(`URL inesperada: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(<TablesPage token="jwt-cajero" />);
+
+    await user.click(await screen.findByRole('button', { name: 'Agregar bebida' }));
+    const form = await screen.findByRole('heading', { name: 'Agregar bebida a Mesa 4' }).then((heading) => heading.closest('form'));
+    await user.selectOptions(within(form).getByLabelText('Producto para la mesa'), product.id);
+    await user.clear(within(form).getByLabelText('Cantidad para la mesa'));
+    await user.type(within(form).getByLabelText('Cantidad para la mesa'), '2');
+    await user.click(within(form).getByRole('button', { name: 'Agregar a la cuenta' }));
+    expect(await screen.findByText('Bebida agregada a la cuenta y descontada del inventario.')).toBeInTheDocument();
+    const post = fetchMock.mock.calls.find(([url]) => url.endsWith('/sesiones/session-order/consumos'));
+    expect(JSON.parse(post[1].body)).toEqual({ producto_id: product.id, cantidad: 2 });
+    expect(within(form).getByText(/stock 3/)).toBeInTheDocument();
+  });
 });

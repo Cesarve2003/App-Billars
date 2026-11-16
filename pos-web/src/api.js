@@ -182,6 +182,12 @@ export async function removeTablePlayer(token, sessionId, playerId) {
   })).sesion;
 }
 
+export async function registerSessionConsumption(token, sessionId, input) {
+  return authorizedJson(`/api/sesiones/${encodeURIComponent(sessionId)}/consumos`, token, {
+    method: 'POST', body: JSON.stringify(input),
+  });
+}
+
 async function sessionAction(token, sessionId, action, body) {
   return (await authorizedJson(`/api/sesiones/${encodeURIComponent(sessionId)}/${action}`, token, {
     method: 'POST', ...(body ? { body: JSON.stringify(body) } : {}),
