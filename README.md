@@ -21,7 +21,7 @@ Implementado y probado actualmente:
 - Turnos de caja obligatorios por usuario, con fondo inicial, retiros/egresos y arqueo de diferencias.
 - Todo nuevo pago queda vinculado al turno abierto del personal que lo registra.
 - Comandas desde la tarjeta de mesa con descuento atómico de stock y salida Kardex.
-- Anulación auditada de consumos: repone stock solo cuando el producto no fue entregado.
+- Corrección auditada de consumos: retira de la cuenta y repone siempre el stock; las mermas usan un flujo separado.
 - El tiempo programado se congela al agotarse y la mesa continúa ocupada hasta saldar la cuenta.
 - Cálculo de tiempo exacto en segundos y redondeo monetario `half-up` al centavo.
 - Split Bill del tiempo por monto monetario libre.

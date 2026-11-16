@@ -24,8 +24,8 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 16. Fondo inicial opcional, retiros/egresos auditados y cierre con esperado, contado y diferencia.
 17. Pantalla POS de caja para apertura, movimientos y arqueo.
 18. Comandas de bebidas desde cada mesa, con cierre automático del formulario tras confirmar.
-19. Corrección auditada de consumos con motivo y distinción entre no entregado/entregado.
-20. Reposición atómica de stock y movimiento compensatorio Kardex solo para productos no entregados.
+19. Corrección auditada de consumos con motivo y reposición automática de inventario.
+20. Movimiento compensatorio Kardex por cada bebida retirada de la cuenta; la merma queda como flujo separado pendiente.
 
 ## Persistencia local
 
@@ -47,7 +47,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 - Los registros temporales de la prueba real fueron eliminados; la base quedó sin mesas ni sesiones demo.
 - Flujo real adicional: conversión de modalidad conservando 120 segundos previos y cancelación con saldo cero/mesa disponible.
 - Caja real: fondo de 1000 centavos, retiro de 200, esperado 800, contado 750 y diferencia -50; registros temporales eliminados después.
-- Comanda real: salida de 2 unidades redujo stock de 3 a 1; anulación `NO_ENTREGADO` lo restauró a 3 y retiró el consumo de la cuenta. Datos temporales eliminados.
+- Comanda real: salida de 2 unidades redujo stock de 3 a 1; la corrección lo restauró a 3 y retiró el consumo de la cuenta. Datos temporales eliminados.
 
 ## Pendiente inmediato
 

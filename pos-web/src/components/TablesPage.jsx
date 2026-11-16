@@ -23,7 +23,7 @@ export default function TablesPage({ token, onCharge = () => {} }) {
   const [products, setProducts] = useState([]);
   const [order, setOrder] = useState({ producto_id: '', cantidad: '1' });
   const [cancelingConsumption, setCancelingConsumption] = useState(null);
-  const [cancelConsumptionForm, setCancelConsumptionForm] = useState({ tipo: 'NO_ENTREGADO', motivo: '' });
+  const [cancelConsumptionReason, setCancelConsumptionReason] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [message, setMessage] = useState('');
@@ -140,9 +140,8 @@ export default function TablesPage({ token, onCharge = () => {} }) {
     const table = tables.find((item) => item.id === cancelingConsumption?.tableId);
     if (!table?.sesion) return;
     const result = await perform(() => cancelSessionConsumption(
-      token, table.sesion.sesion_id, cancelingConsumption.item.id, cancelConsumptionForm,
-    ), cancelConsumptionForm.tipo === 'NO_ENTREGADO'
-      ? 'Consumo anulado y stock repuesto.' : 'Consumo retirado de la cuenta y registrado como entregado.');
+      token, table.sesion.sesion_id, cancelingConsumption.item.id, { motivo: cancelConsumptionReason },
+    ), 'Consumo anulado y stock repuesto.');
     if (!result) return;
     replaceSession({ ...result.cuenta, jugadores: table.sesion.jugadores });
     if (result.stock_actual !== null) {
@@ -150,7 +149,7 @@ export default function TablesPage({ token, onCharge = () => {} }) {
         ? { ...product, stock: result.stock_actual } : product));
     }
     setCancelingConsumption(null);
-    setCancelConsumptionForm({ tipo: 'NO_ENTREGADO', motivo: '' });
+    setCancelConsumptionReason('');
   }
 
   if (!token) return <div className="card empty-state"><h2>Control de mesas</h2><p>Ingrese un token de personal para cargar la operación real.</p></div>;
@@ -209,10 +208,9 @@ export default function TablesPage({ token, onCharge = () => {} }) {
         return (
           <form className="card operation-panel cancellation-panel" onSubmit={submitConsumptionCancellation}>
             <div className="section-heading"><div><span className="eyebrow">Corrección auditada</span><h2>Retirar {cancelingConsumption.item.nombre} de Mesa {table?.numero}</h2></div><button className="compact-button" type="button" onClick={() => setCancelingConsumption(null)}>Cerrar</button></div>
-            <p className="operation-help">El consumo desaparecerá de la cuenta, pero conservará su historial. Indique si el producto regresó físicamente al inventario.</p>
+            <p className="operation-help">El consumo desaparecerá de la cuenta y su cantidad regresará automáticamente al inventario. La corrección conservará su historial y motivo.</p>
             <div className="form-grid">
-              <label>Estado del producto<select aria-label="Estado del producto anulado" value={cancelConsumptionForm.tipo} onChange={(event) => setCancelConsumptionForm((current) => ({ ...current, tipo: event.target.value }))}><option value="NO_ENTREGADO">No entregado · reponer stock</option><option value="ENTREGADO">Entregado o consumido · no reponer</option></select></label>
-              <label className="wide">Motivo obligatorio<textarea aria-label="Motivo de anulación del consumo" minLength="3" maxLength="500" value={cancelConsumptionForm.motivo} onChange={(event) => setCancelConsumptionForm((current) => ({ ...current, motivo: event.target.value }))} required /></label>
+              <label className="wide">Motivo obligatorio<textarea aria-label="Motivo de anulación del consumo" minLength="3" maxLength="500" value={cancelConsumptionReason} onChange={(event) => setCancelConsumptionReason(event.target.value)} required /></label>
             </div>
             <button className="danger-button" type="submit">Anular consumo</button>
           </form>

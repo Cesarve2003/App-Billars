@@ -168,7 +168,7 @@ describe('TablesPage', () => {
     expect(screen.queryByText('2 × Cola')).not.toBeInTheDocument();
     const cancellationCall = fetchMock.mock.calls.find(([url]) => url.endsWith('/consumption-1/anular'));
     expect(JSON.parse(cancellationCall[1].body)).toEqual({
-      tipo: 'NO_ENTREGADO', motivo: 'Se agregó por equivocación',
+      motivo: 'Se agregó por equivocación',
     });
   });
 });

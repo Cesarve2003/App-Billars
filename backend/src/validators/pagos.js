@@ -35,6 +35,5 @@ export const consumptionSchema = z.object({
 }).strict();
 
 export const cancelConsumptionSchema = z.object({
-  tipo: z.enum(['NO_ENTREGADO', 'ENTREGADO']),
   motivo: z.string().trim().min(3).max(500),
 }).strict();

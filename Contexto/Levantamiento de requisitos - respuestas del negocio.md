@@ -520,14 +520,15 @@ Los cálculos usarán enteros/unidades decimales seguras, nunca `float` binario 
 | Decisión | Respuesta confirmada |
 |---|---|
 | Registrar consumos | ADMIN y CAJERO desde POS |
-| Anular consumo | ADMIN y CAJERO, motivo obligatorio |
-| Reposición de stock | Solo si no se entregó; entregado/consumido genera merma |
+| Corregir consumo agregado por error | ADMIN y CAJERO, motivo obligatorio y reposición automática |
+| Merma por producto entregado/consumido | Flujo separado de la corrección de comanda |
 | Observación de consumo | Opcional y breve |
 | Pedidos móviles | Fuera de v1 |
 
 ### Consecuencias técnicas
 
-- La anulación exige indicar `NO_ENTREGADO` o `ENTREGADO`; la primera crea movimiento compensatorio de stock y la segunda conserva salida y registra merma/causa.
+- Corregir una bebida agregada por error siempre la retira de la cuenta y crea un movimiento compensatorio que repone stock; no se presenta un selector de reposición.
+- Una bebida entregada, consumida o derramada se registrará mediante un flujo de merma separado y no mediante el botón de corrección.
 - Ítems pagados no se anulan como comanda: requieren reembolso autorizado por ADMIN.
 - La app cliente es de consulta de cuenta, no canal de pedidos en v1.
 

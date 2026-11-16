@@ -392,7 +392,7 @@ test('registra consumo, stock y Kardex en una sola transacción', async (t) => {
   assert.equal((await context.db.query('SELECT stock FROM productos WHERE id=$1', [ids.product])).rows[0].stock, 1);
 });
 
-test('anula consumos con motivo y repone stock solo cuando no fueron entregados', async (t) => {
+test('corrige consumos con motivo y siempre repone el stock', async (t) => {
   const context = await setup();
   t.after(() => context.db.close());
   const first = await addConsumption(context).expect(201);
@@ -400,28 +400,28 @@ test('anula consumos con motivo y repone stock solo cuando no fueron entregados'
   const returned = await request(context.app)
     .post(`/api/sesiones/${ids.session}/consumos/${firstId}/anular`)
     .set('Authorization', `Bearer ${token()}`)
-    .send({ tipo: 'NO_ENTREGADO', motivo: 'Producto cargado por equivocación' }).expect(200);
+    .send({ motivo: 'Producto cargado por equivocación' }).expect(200);
   assert.equal(returned.body.stock_actual, 2);
   assert.equal(returned.body.cuenta.consumos.length, 0);
   await request(context.app).post(`/api/sesiones/${ids.session}/consumos/${firstId}/anular`)
     .set('Authorization', `Bearer ${token()}`)
-    .send({ tipo: 'NO_ENTREGADO', motivo: 'Intento duplicado' }).expect(409);
+    .send({ motivo: 'Intento duplicado' }).expect(409);
 
   const second = await addConsumption(context).expect(201);
   const secondId = second.body.consumo.id;
-  const consumed = await request(context.app)
+  const secondCorrection = await request(context.app)
     .post(`/api/sesiones/${ids.session}/consumos/${secondId}/anular`)
     .set('Authorization', `Bearer ${token()}`)
-    .send({ tipo: 'ENTREGADO', motivo: 'Bebida derramada por el cliente' }).expect(200);
-  assert.equal(consumed.body.stock_actual, null);
-  assert.equal((await context.db.query('SELECT stock FROM productos WHERE id=$1', [ids.product])).rows[0].stock, 1);
+    .send({ motivo: 'Segunda carga realizada por error' }).expect(200);
+  assert.equal(secondCorrection.body.stock_actual, 2);
+  assert.equal((await context.db.query('SELECT stock FROM productos WHERE id=$1', [ids.product])).rows[0].stock, 2);
   const movements = await context.db.query(`SELECT tipo,cantidad FROM kardex_movimientos
     WHERE consumo_id IN ($1,$2) ORDER BY creado_en,id`, [firstId, secondId]);
   assert.deepEqual(movements.rows.map((row) => `${row.tipo}:${row.cantidad}`).sort(), [
-    'ANULACION_CONSUMO:1', 'SALIDA_POS:-1', 'SALIDA_POS:-1',
+    'ANULACION_CONSUMO:1', 'ANULACION_CONSUMO:1', 'SALIDA_POS:-1', 'SALIDA_POS:-1',
   ]);
   const annulments = await context.db.query('SELECT tipo,motivo FROM consumo_anulaciones ORDER BY anulado_en,consumo_id');
-  assert.deepEqual(annulments.rows.map((row) => row.tipo).sort(), ['ENTREGADO', 'NO_ENTREGADO']);
+  assert.deepEqual(annulments.rows.map((row) => row.tipo), ['NO_ENTREGADO', 'NO_ENTREGADO']);
 });
 
 test('rechaza cualquier cobro cuando el personal no tiene turno de caja abierto', async (t) => {
@@ -467,7 +467,7 @@ test('el parcial es idempotente, no toca stock y no libera la mesa', async (t) =
   await request(context.app)
     .post(`/api/sesiones/${ids.session}/consumos/${account.consumos[0].id}/anular`)
     .set('Authorization', `Bearer ${token()}`)
-    .send({ tipo: 'NO_ENTREGADO', motivo: 'No debe anularse porque ya fue pagado' }).expect(409)
+    .send({ motivo: 'No debe anularse porque ya fue pagado' }).expect(409)
     .expect(({ body }) => assert.equal(body.error.code, 'CONSUMO_PAGADO'));
 });
 

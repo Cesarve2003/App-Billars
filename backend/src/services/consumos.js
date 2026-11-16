@@ -90,34 +90,31 @@ export async function cancelConsumption(pool, { actor, sessionId, consumptionId,
     const now = clock();
     await client.query(`INSERT INTO consumo_anulaciones
       (consumo_id,sesion_id,establecimiento_id,tipo,motivo,anulado_por,anulado_en)
-      VALUES ($1,$2,$3,$4,$5,$6,$7)`, [
-      consumptionId, sessionId, actor.tenantId, input.tipo, input.motivo, actor.userId, now,
+      VALUES ($1,$2,$3,'NO_ENTREGADO',$4,$5,$6)`, [
+      consumptionId, sessionId, actor.tenantId, input.motivo, actor.userId, now,
     ]);
-    let stockActual = null;
-    if (input.tipo === 'NO_ENTREGADO') {
-      const product = await findProduct(client, consumption.producto_id, actor.tenantId, true);
-      stockActual = Number(product.stock) + Number(consumption.cantidad);
-      assert(Number.isSafeInteger(stockActual) && stockActual <= 1000000000, 409,
-        'LIMITE_STOCK', 'La reposición supera el límite de inventario.');
-      await client.query('UPDATE productos SET stock=$1,actualizado_en=NOW() WHERE id=$2 AND establecimiento_id=$3',
-        [stockActual, product.id, actor.tenantId]);
-      await client.query(`INSERT INTO kardex_movimientos
-        (id,establecimiento_id,producto_id,consumo_id,sesion_id,tipo,cantidad,saldo_anterior,
-         saldo_nuevo,costo_unitario_centavos,costo_total_centavos,observaciones,creado_por)
-        VALUES ($1,$2,$3,$4,$5,'ANULACION_CONSUMO',$6,$7,$8,$9,$10,$11,$12)`, [
-        randomUUID(), actor.tenantId, product.id, consumptionId, sessionId, consumption.cantidad,
-        product.stock, stockActual, consumption.costo_salida_centavos,
-        Number(consumption.costo_salida_centavos) * Number(consumption.cantidad),
-        `Reposición por consumo no entregado: ${input.motivo}`, actor.userId,
-      ]);
-    }
+    const product = await findProduct(client, consumption.producto_id, actor.tenantId, true);
+    const stockActual = Number(product.stock) + Number(consumption.cantidad);
+    assert(Number.isSafeInteger(stockActual) && stockActual <= 1000000000, 409,
+      'LIMITE_STOCK', 'La reposición supera el límite de inventario.');
+    await client.query('UPDATE productos SET stock=$1,actualizado_en=NOW() WHERE id=$2 AND establecimiento_id=$3',
+      [stockActual, product.id, actor.tenantId]);
+    await client.query(`INSERT INTO kardex_movimientos
+      (id,establecimiento_id,producto_id,consumo_id,sesion_id,tipo,cantidad,saldo_anterior,
+       saldo_nuevo,costo_unitario_centavos,costo_total_centavos,observaciones,creado_por)
+      VALUES ($1,$2,$3,$4,$5,'ANULACION_CONSUMO',$6,$7,$8,$9,$10,$11,$12)`, [
+      randomUUID(), actor.tenantId, product.id, consumptionId, sessionId, consumption.cantidad,
+      product.stock, stockActual, consumption.costo_salida_centavos,
+      Number(consumption.costo_salida_centavos) * Number(consumption.cantidad),
+      `Reposición por corrección de consumo: ${input.motivo}`, actor.userId,
+    ]);
     await client.query('UPDATE sesiones_juego SET version=version+1 WHERE id=$1 AND establecimiento_id=$2',
       [sessionId, actor.tenantId]);
     await client.query(`INSERT INTO auditoria
       (id,establecimiento_id,usuario_id,accion,entidad_id,datos) VALUES ($1,$2,$3,'CONSUMO_ANULADO',$4,$5)`, [
       randomUUID(), actor.tenantId, actor.userId, consumptionId,
-      JSON.stringify({ sesion_id: sessionId, tipo: input.tipo, motivo: input.motivo,
-        cantidad: consumption.cantidad, producto_id: consumption.producto_id, repuso_stock: input.tipo === 'NO_ENTREGADO' }),
+      JSON.stringify({ sesion_id: sessionId, tipo: 'NO_ENTREGADO', motivo: input.motivo,
+        cantidad: consumption.cantidad, producto_id: consumption.producto_id, repuso_stock: true }),
     ]);
     const updatedSession = await findSession(client, sessionId, actor.tenantId);
     const updatedConsumptions = await findConsumptions(client, sessionId, actor.tenantId);
@@ -128,7 +125,7 @@ export async function cancelConsumption(pool, { actor, sessionId, consumptionId,
       JSON.stringify({ evento_id: eventId, sesion_id: sessionId, version: account.version, cuenta: account })]);
     await client.query('COMMIT');
     return {
-      anulacion: { consumo_id: consumptionId, tipo: input.tipo, motivo: input.motivo, anulado_en: now.toISOString() },
+      anulacion: { consumo_id: consumptionId, tipo: 'NO_ENTREGADO', motivo: input.motivo, anulado_en: now.toISOString() },
       producto_id: consumption.producto_id, stock_actual: stockActual, cuenta: account,
     };
   } catch (error) {
