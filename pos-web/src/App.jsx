@@ -54,6 +54,11 @@ export default function App() {
     if (result?.cuenta) setAccount(result.cuenta);
   }
 
+  function openSessionCharge(sessionId) {
+    setScreen('cobros');
+    loadAccount(null, sessionId);
+  }
+
   const releasedByServer = paymentResult?.cuenta?.estado_mesa === 'DISPONIBLE'
     && paymentResult?.cuenta?.estado_sesion === 'FINALIZADA';
 
@@ -120,7 +125,7 @@ export default function App() {
             ) : <div className="card closed-card"><h2>Sesión finalizada</h2><p>El servidor no permite registrar más cobros en esta sesión.</p></div>}
           </div>
         )}
-        </> : screen === 'mesas' ? <TablesPage token={token.trim()} /> : screen === 'caja' ? <CashPage token={token.trim()} /> : screen === 'catalogo' ? <CatalogPage token={token.trim()} /> : <ConfigurationPage token={token.trim()} />}
+        </> : screen === 'mesas' ? <TablesPage token={token.trim()} onCharge={openSessionCharge} /> : screen === 'caja' ? <CashPage token={token.trim()} /> : screen === 'catalogo' ? <CatalogPage token={token.trim()} /> : <ConfigurationPage token={token.trim()} />}
       </main>
     </div>
   );

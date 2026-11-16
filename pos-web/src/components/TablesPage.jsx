@@ -10,7 +10,7 @@ function normalizeError(error) {
   return error instanceof ApiError ? error : new ApiError(0, 'RED_INDISPONIBLE', 'No se pudo conectar con el servidor.');
 }
 
-export default function TablesPage({ token }) {
+export default function TablesPage({ token, onCharge = () => {} }) {
   const [tables, setTables] = useState([]);
   const [opening, setOpening] = useState(null);
   const [openForm, setOpenForm] = useState({ modalidad: 'LIBRE', minutos: '60', jugadores: '' });
@@ -118,7 +118,8 @@ export default function TablesPage({ token }) {
       {message && <div className="alert alert-success page-alert" role="status">{message}</div>}
       <div className="tables-board">
         {tables.map((table) => <TableCard key={table.id} table={table} onOpen={() => setOpening(table)}
-          now={clockNow} onAction={(type) => action(table, type)} onRemovePlayer={(id) => removePlayer(table, id)} />)}
+          now={clockNow} onCharge={() => onCharge(table.sesion?.sesion_id)}
+          onAction={(type) => action(table, type)} onRemovePlayer={(id) => removePlayer(table, id)} />)}
         {!tables.length && !loading && <div className="card empty-state">Cree y active mesas desde Configuración.</div>}
       </div>
 
@@ -151,7 +152,7 @@ export default function TablesPage({ token }) {
   );
 }
 
-function TableCard({ table, now, onOpen, onAction, onRemovePlayer }) {
+function TableCard({ table, now, onOpen, onCharge, onAction, onRemovePlayer }) {
   const session = table.sesion;
   if (!session) return (
     <article className="card billiard-table available-table">
@@ -176,6 +177,7 @@ function TableCard({ table, now, onOpen, onAction, onRemovePlayer }) {
         {session.estado_sesion !== 'POR_COBRAR' && <button type="button" onClick={() => onAction('mode')}>{session.modalidad === 'LIBRE' ? 'A programado' : 'A libre'}</button>}
         {session.estado_sesion !== 'POR_COBRAR' && <button type="button" onClick={() => onAction('stop')}>Detener</button>}
         {session.estado_sesion !== 'POR_COBRAR' && <button className="danger-action" type="button" onClick={() => onAction('cancel')}>Cancelar apertura</button>}
+        <button className="charge-action" type="button" onClick={onCharge}>Ir a cobrar</button>
       </div>
     </article>
   );

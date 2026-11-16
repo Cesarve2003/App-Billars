@@ -96,4 +96,20 @@ describe('TablesPage', () => {
     expect(await screen.findByText('Apertura cancelada y mesa liberada.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Abrir mesa' })).toBeInTheDocument();
   });
+
+  it('envía la sesión de la mesa directamente al flujo de cobro', async () => {
+    const onCharge = vi.fn();
+    const session = {
+      sesion_id: 'session-charge', mesa_id: 'table-charge', estado_sesion: 'POR_COBRAR',
+      estado_mesa: 'OCUPADA', modalidad: 'LIBRE', segundos_facturables: 300,
+      tiempo_saldo_centavos: 50, jugadores: [{ id: 'player-charge', alias: 'Cliente', salida_en: null }],
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => response({ mesas: [{
+      id: 'table-charge', numero: 3, nombre: null, activo: true, estado: 'OCUPADA', sesion: session,
+    }] })));
+    const user = userEvent.setup();
+    render(<TablesPage token="jwt-cajero" onCharge={onCharge} />);
+    await user.click(await screen.findByRole('button', { name: 'Ir a cobrar' }));
+    expect(onCharge).toHaveBeenCalledWith('session-charge');
+  });
 });
