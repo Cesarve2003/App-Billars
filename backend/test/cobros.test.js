@@ -9,6 +9,9 @@ import sharp from 'sharp';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { timeCost } from '../src/services/cuentas.js';
+import {
+  addPlayer, extendSession, openSession, pauseSession, readSession, removePlayer, resumeSession, stopSession,
+} from '../src/services/sesiones.js';
 import { dispatchOutboxOnce } from '../src/sockets/outbox.js';
 
 const ids = {
@@ -18,6 +21,7 @@ const ids = {
   cashier: '20000000-0000-4000-8000-000000000003',
   otherAdmin: '20000000-0000-4000-8000-000000000002',
   table: '30000000-0000-4000-8000-000000000001',
+  secondTable: '30000000-0000-4000-8000-000000000002',
   session: '40000000-0000-4000-8000-000000000001',
   product: '50000000-0000-4000-8000-000000000001',
   category: '51000000-0000-4000-8000-000000000001',
@@ -211,6 +215,63 @@ test('ADMIN configura catálogo y registra una entrada Kardex atómica', async (
   assert.equal(adjustment.body.stock_actual, 10);
   const adjustedMovement = await context.db.query("SELECT tipo,cantidad,saldo_anterior,saldo_nuevo FROM kardex_movimientos WHERE tipo='AJUSTE'");
   assert.deepEqual(adjustedMovement.rows[0], { tipo: 'AJUSTE', cantidad: -2, saldo_anterior: 12, saldo_nuevo: 10 });
+});
+
+test('controla sesión programada, pausa no facturable, jugadores y cierre de tiempo', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await context.db.query(`INSERT INTO mesas (id,establecimiento_id,numero,estado)
+    VALUES ($1,$2,2,'DISPONIBLE')`, [ids.secondTable, ids.tenant]);
+  const actor = { userId: ids.admin, tenantId: ids.tenant, role: 'ADMIN' };
+  let now = new Date('2026-11-16T12:00:00.000Z');
+  const clock = () => new Date(now);
+  const opened = await openSession(context.pool, {
+    actor, tableId: ids.secondTable,
+    input: {
+      modalidad: 'PROGRAMADA', duracion_programada_segundos: 180,
+      jugadores: [{ alias: 'Ana' }, { alias: 'Luis' }],
+    },
+  }, clock);
+  assert.equal(opened.modalidad, 'PROGRAMADA');
+  assert.equal(opened.jugadores.filter((player) => !player.salida_en).length, 2);
+
+  now = new Date('2026-11-16T12:01:00.000Z');
+  const paused = await pauseSession(context.pool, { actor, sessionId: opened.sesion_id, reason: 'Revisión de la mesa' }, clock);
+  assert.equal(paused.pausada, true);
+  now = new Date('2026-11-16T12:02:00.000Z');
+  await resumeSession(context.pool, { actor, sessionId: opened.sesion_id }, clock);
+  now = new Date('2026-11-16T12:02:30.000Z');
+  const afterPause = await readSession(context.pool, opened.sesion_id, ids.tenant, clock);
+  assert.equal(afterPause.segundos_facturables, 90);
+  assert.equal(afterPause.segundos_pausados, 60);
+  assert.equal(afterPause.segundos_restantes, 90);
+  assert.equal(afterPause.alerta_dos_minutos, true);
+
+  const withThirdPlayer = await addPlayer(context.pool, {
+    actor, sessionId: opened.sesion_id, input: { alias: 'Marta' },
+  }, clock);
+  const third = withThirdPlayer.jugadores.find((player) => player.alias === 'Marta');
+  assert.ok(third);
+  const afterRemoval = await removePlayer(context.pool, {
+    actor, sessionId: opened.sesion_id, playerId: third.id,
+  }, clock);
+  assert.equal(afterRemoval.jugadores.filter((player) => !player.salida_en).length, 2);
+
+  const extended = await extendSession(context.pool, {
+    actor, sessionId: opened.sesion_id, input: { segundos: 120, motivo: 'Solicitud de jugadores' },
+  }, clock);
+  assert.equal(extended.duracion_programada_segundos, 300);
+  now = new Date('2026-11-16T12:08:00.000Z');
+  const expired = await readSession(context.pool, opened.sesion_id, ids.tenant, clock);
+  assert.equal(expired.estado_sesion, 'AGOTADA');
+  assert.equal(expired.segundos_facturables, 300);
+  assert.equal(expired.segundos_restantes, 0);
+
+  const stopped = await stopSession(context.pool, {
+    actor, sessionId: opened.sesion_id, reason: 'Fin solicitado por clientes',
+  }, clock);
+  assert.equal(stopped.estado_sesion, 'POR_COBRAR');
+  assert.equal(stopped.estado_mesa, 'OCUPADA');
 });
 
 test('aísla las cuentas por establecimiento y exige membresía JWT activa', async (t) => {

@@ -11,8 +11,11 @@ export function timeCost(seconds, hourlyRateCents) {
 }
 
 export function accountSnapshot(session, consumptions, now = new Date()) {
-  const end = new Date(session.hora_fin_facturable ?? now);
-  const seconds = Math.max(0, Math.floor((end - new Date(session.hora_inicio)) / 1000));
+  const end = new Date(session.hora_fin_facturable ?? session.pausa_actual_en ?? now);
+  const elapsed = Math.max(0, Math.floor((end - new Date(session.hora_inicio)) / 1000)
+    - Number(session.segundos_pausados ?? 0));
+  const seconds = session.modalidad === 'PROGRAMADA'
+    ? Math.min(elapsed, Number(session.duracion_programada_segundos)) : elapsed;
   assert(seconds <= 31536000, 409, 'TIEMPO_INVALIDO', 'La duración requiere revisión administrativa.');
   const timeTotal = timeCost(seconds, session.tarifa_hora_centavos);
   const timePaid = Number(session.tiempo_pagado_centavos);
@@ -26,13 +29,23 @@ export function accountSnapshot(session, consumptions, now = new Date()) {
   }));
   const total = timeTotal + items.reduce((sum, row) => sum + row.cantidad * row.precio_unitario_centavos, 0);
   const balance = timeTotal - timePaid + items.reduce((sum, row) => sum + row.saldo_centavos, 0);
+  const programmedExpired = session.modalidad === 'PROGRAMADA'
+    && elapsed >= Number(session.duracion_programada_segundos);
+  const operationalState = session.estado === 'ACTIVA' && programmedExpired ? 'AGOTADA' : session.estado;
   assert(Number.isSafeInteger(total) && total <= 1000000000, 409, 'LIMITE_IMPORTE', 'Cuenta fuera del límite permitido.');
   return {
     sesion_id: session.id, mesa_id: session.mesa_id, numero_mesa: session.numero_mesa,
-    estado_sesion: session.estado, estado_mesa: session.estado_mesa, version: session.version,
+    estado_sesion: operationalState, estado_mesa: session.estado_mesa, version: session.version,
     hora_servidor: now.toISOString(), hora_inicio: new Date(session.hora_inicio).toISOString(),
     hora_fin_facturable: session.hora_fin_facturable ? new Date(session.hora_fin_facturable).toISOString() : null,
     tarifa_hora_centavos: session.tarifa_hora_centavos,
+    modalidad: session.modalidad, duracion_programada_segundos: session.duracion_programada_segundos,
+    pausada: Boolean(session.pausa_actual_en), segundos_pausados: Number(session.segundos_pausados ?? 0),
+    segundos_restantes: session.modalidad === 'PROGRAMADA'
+      ? Math.max(0, Number(session.duracion_programada_segundos) - elapsed) : null,
+    alerta_dos_minutos: session.modalidad === 'PROGRAMADA'
+      && elapsed < Number(session.duracion_programada_segundos)
+      && Number(session.duracion_programada_segundos) - elapsed <= 120,
     segundos_facturables: seconds, tiempo_pagado_centavos: timePaid,
     tiempo_saldo_centavos: timeTotal - timePaid,
     total_centavos: total, saldo_centavos: balance, consumos: items,

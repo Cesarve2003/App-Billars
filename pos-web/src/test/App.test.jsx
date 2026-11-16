@@ -19,6 +19,7 @@ describe('App', () => {
     vi.stubGlobal('fetch', fetchMock);
     const user = userEvent.setup();
     render(<App />);
+    await user.click(screen.getByRole('button', { name: 'Cobros' }));
     await user.type(screen.getByLabelText('Token de acceso'), 'jwt-cajero');
     await user.type(screen.getByLabelText('ID de sesión'), account.sesion_id);
     await user.click(screen.getByRole('button', { name: 'Cargar cuenta' }));
@@ -37,6 +38,7 @@ describe('App', () => {
     }));
     const user = userEvent.setup();
     render(<App />);
+    await user.click(screen.getByRole('button', { name: 'Cobros' }));
     await user.type(screen.getByLabelText('Token de acceso'), 'expirado');
     await user.type(screen.getByLabelText('ID de sesión'), account.sesion_id);
     await user.click(screen.getByRole('button', { name: 'Cargar cuenta' }));

@@ -152,6 +152,33 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .entry-grid .wide { grid-column: 1 / -1; }
 .adjustment-grid { grid-template-columns: 1fr .6fr; }
 .adjustment-grid .wide { grid-column: 1 / -1; }
+.tables-page { display: grid; gap: 20px; }
+.tables-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 15px; }
+.tables-toolbar strong, .tables-toolbar small { display: block; }
+.tables-toolbar small { color: var(--muted); margin-top: 4px; }
+.tables-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 18px; }
+.billiard-table { position: relative; overflow: hidden; padding: 20px; }
+.billiard-table::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: var(--gold); }
+.available-table::before { background: var(--info); }
+.billiard-table h2 { margin: 12px 0 5px; }
+.billiard-table p { color: var(--muted); }
+.table-card-head { display: flex; justify-content: space-between; align-items: center; }
+.table-number { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--gold); font-weight: 900; }
+.status-available { color: var(--info); background: rgba(0, 191, 255, .08); }
+.clock-display { margin: 20px 0 8px; font-size: clamp(2rem, 5vw, 3.2rem); color: var(--gold); font-variant-numeric: tabular-nums; font-weight: 800; letter-spacing: .04em; }
+.table-metrics { display: flex; justify-content: space-between; color: var(--muted); font-size: .8rem; }
+.table-metrics strong { color: var(--ink); }
+.player-list { display: flex; flex-wrap: wrap; gap: 7px; margin: 17px 0; }
+.player-list > span { display: flex; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 999px; background: #22242a; font-size: .75rem; }
+.player-list button { border: 0; background: transparent; color: #ff8b7c; padding: 0; }
+.table-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.table-actions button { border: 1px solid var(--line); background: #111214; color: var(--gold); border-radius: 8px; padding: 8px 5px; font-size: .75rem; }
+.session-agotada::before { background: #ff8b7c; }
+.session-pausada::before { background: var(--gold-dark); }
+.operation-panel { padding: 24px; }
+.operation-panel .primary-button { margin-top: 18px; }
+.compact-operations { max-width: 760px; }
+.nested-button { margin-top: 8px; width: 100%; }
 
 @media (max-width: 800px) {
   main { padding-top: 32px; }

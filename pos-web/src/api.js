@@ -136,6 +136,50 @@ export async function registerInventoryAdjustment(token, productId, input) {
   });
 }
 
+export async function getOperationalTables(token) {
+  return (await authorizedJson('/api/mesas/estado', token))?.mesas ?? [];
+}
+
+export async function openTableSession(token, tableId, input) {
+  return (await authorizedJson(`/api/mesas/${encodeURIComponent(tableId)}/sesiones`, token, {
+    method: 'POST', body: JSON.stringify(input),
+  })).sesion;
+}
+
+export async function pauseTableSession(token, sessionId, motivo) {
+  return sessionAction(token, sessionId, 'pausar', { motivo });
+}
+
+export async function resumeTableSession(token, sessionId) {
+  return sessionAction(token, sessionId, 'reanudar');
+}
+
+export async function extendTableSession(token, sessionId, input) {
+  return sessionAction(token, sessionId, 'extender', input);
+}
+
+export async function stopTableSession(token, sessionId, motivo) {
+  return sessionAction(token, sessionId, 'detener', { motivo });
+}
+
+export async function addTablePlayer(token, sessionId, input) {
+  return (await authorizedJson(`/api/sesiones/${encodeURIComponent(sessionId)}/jugadores`, token, {
+    method: 'POST', body: JSON.stringify(input),
+  })).sesion;
+}
+
+export async function removeTablePlayer(token, sessionId, playerId) {
+  return (await authorizedJson(`/api/sesiones/${encodeURIComponent(sessionId)}/jugadores/${encodeURIComponent(playerId)}`, token, {
+    method: 'DELETE',
+  })).sesion;
+}
+
+async function sessionAction(token, sessionId, action, body) {
+  return (await authorizedJson(`/api/sesiones/${encodeURIComponent(sessionId)}/${action}`, token, {
+    method: 'POST', ...(body ? { body: JSON.stringify(body) } : {}),
+  })).sesion;
+}
+
 export async function getAccount(sessionId, token, signal) {
   const response = await fetch(`${apiConfig.baseUrl}/api/sesiones/${encodeURIComponent(sessionId)}/cuenta`, {
     headers: { Authorization: `Bearer ${token}` },

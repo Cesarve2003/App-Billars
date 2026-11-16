@@ -1,6 +1,6 @@
 # Backend de App Billars
 
-API inicial para cuenta, consumos con Kardex y cobros por transferencia con validación visual.
+API para configuración, catálogo/Kardex, operación de mesas, cuenta, consumos y cobros.
 
 ## Ejecución local
 
@@ -10,16 +10,31 @@ Requiere Node.js 22.12 o posterior y PostgreSQL 17.
 2. Desde la raíz ejecute `npm install`, `npm run db:migrate`, `npm run db:seed` y `npm run dev:api`.
 3. Genere un token local con `npm run dev:token`.
 
-El seed crea estos UUID para pruebas:
+El bootstrap crea únicamente estos registros técnicos, sin mesas, productos ni transacciones demo:
 
 - establecimiento: `10000000-0000-4000-8000-000000000001`
 - administrador: `20000000-0000-4000-8000-000000000001`
-- sesión activa: `40000000-0000-4000-8000-000000000001`
-- producto: `50000000-0000-4000-8000-000000000001`
+
+Las mesas y el catálogo se configuran desde el POS. No ejecute nuevamente `001_cobros.sql` sobre una base ya migrada; las evoluciones posteriores deben agregarse como migraciones `002_*`, `003_*`, etc.
 
 ## API POS
 
 Todas las rutas requieren `Authorization: Bearer <JWT>` de un `ADMIN` o `CAJERO` activo del establecimiento incluido en el token.
+
+### Mesas y sesiones
+
+- `GET /api/mesas/estado`
+- `POST /api/mesas/:mesaId/sesiones`
+- `GET /api/sesiones/:sessionId`
+- `POST /api/sesiones/:sessionId/pausar` y `/reanudar` (solo ADMIN)
+- `POST /api/sesiones/:sessionId/extender`
+- `POST /api/sesiones/:sessionId/jugadores`
+- `DELETE /api/sesiones/:sessionId/jugadores/:playerId`
+- `POST /api/sesiones/:sessionId/detener`
+
+Las sesiones admiten modalidad `LIBRE` o `PROGRAMADA`, entre 1 y 4 jugadores activos, pausa no facturable y tarifa histórica congelada al abrir. Al agotarse una sesión programada, el cálculo deja de crecer sin liberar la mesa.
+
+### Cuenta y cobros
 
 - `GET /api/sesiones/:sessionId/cuenta`
 - `POST /api/sesiones/:sessionId/consumos` con JSON `{ "producto_id": "...", "cantidad": 1 }`

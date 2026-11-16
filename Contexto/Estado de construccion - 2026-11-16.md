@@ -1,0 +1,52 @@
+# Estado de construcción — 2026-11-16
+
+## Resultado del incremento
+
+El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker Compose. El POS se mantiene disponible en `http://127.0.0.1:5173` y la API en `http://127.0.0.1:3000` durante las revisiones locales.
+
+## Funcionalidad terminada
+
+1. Configuración administrativa del establecimiento, tarifa y mesas con permisos y auditoría.
+2. Catálogo por local con categorías, proveedores, productos, precios, costos y stock mínimo.
+3. Kardex con entradas, proveedor, costo, fecha, observación obligatoria y ajustes físicos auditados.
+4. Sesiones de mesa con modalidad libre o programada y tarifa histórica congelada.
+5. Asignación de 1 a 4 jugadores activos por mesa, con entrada y salida registradas.
+6. Apertura retroactiva restringida a ADMIN y limitada a 24 horas.
+7. Pausa no facturable y reanudación restringidas a ADMIN.
+8. Extensión de sesiones programadas para ADMIN y CAJERO.
+9. Cálculo exacto por segundos con redondeo monetario `half-up`.
+10. Alerta lógica cuando restan 2 minutos y congelación del cobro al agotarse el tiempo programado.
+11. Detención de tiempo con cuenta en `POR_COBRAR`; la mesa permanece ocupada hasta saldo cero.
+12. Pantalla POS de mesas con apertura, cronómetros, jugadores y acciones operativas.
+
+## Persistencia local
+
+- `001_cobros.sql` fue aplicada sobre una base limpia recreada antes de existir información del negocio.
+- Desde este punto, `001_cobros.sql` queda congelada. Todo cambio de esquema se implementará en migraciones nuevas y secuenciales.
+- El bootstrap local crea solo `App Billars` y el ADMIN técnico. No crea mesas, productos, sesiones ni transacciones ficticias.
+- PostgreSQL local es la autoridad operativa prevista; la sincronización cloud se implementará posteriormente mediante outbox/inbox e idempotencia.
+
+## Validación ejecutada
+
+- Backend: 10 pruebas integradas aprobadas.
+- Frontend: 16 pruebas aprobadas.
+- Build Vite de producción aprobado.
+- `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.
+- Flujo comprobado contra PostgreSQL real: crear mesa temporal, abrir sesión programada, pausar, reanudar, extender, agregar/retirar jugador y detener.
+- Resultado real: sesión en `POR_COBRAR` y mesa todavía `OCUPADA`.
+- Los registros temporales de la prueba real fueron eliminados; la base quedó sin mesas ni sesiones demo.
+
+## Pendiente inmediato
+
+1. Cambio de modalidad preservando segmentos históricos de facturación.
+2. Cancelación auditada de aperturas erróneas sin consumos ni pagos.
+3. Caja obligatoria y rediseño de transferencias: pendiente 15 minutos, número único, imagen opcional, reserva de conceptos y aprobación.
+4. Autenticación real para sustituir el token manual de desarrollo.
+5. Eventos Socket.io de cronómetro y actualización de mesa.
+6. Aplicación móvil Android y notificaciones FCM.
+
+## Riesgos y límites conocidos
+
+- El estado `AGOTADA` se calcula al consultar la sesión; aún falta un proceso/evento en tiempo real que persista y emita la transición automáticamente.
+- El módulo anterior de transferencias valida inmediatamente y exige imagen; todavía no representa el flujo final aprobado.
+- Supabase, Render, Firebase, Android, GitHub remoto y router físico aún no están configurados.

@@ -44,10 +44,13 @@ CREATE TABLE sesiones_juego (
   establecimiento_id UUID NOT NULL REFERENCES establecimientos(id),
   mesa_id UUID NOT NULL,
   estado TEXT NOT NULL DEFAULT 'ACTIVA'
-    CHECK (estado IN ('ACTIVA', 'POR_COBRAR', 'FINALIZADA')),
+    CHECK (estado IN ('ACTIVA', 'PAUSADA', 'AGOTADA', 'POR_COBRAR', 'FINALIZADA', 'CANCELADA')),
+  modalidad TEXT NOT NULL DEFAULT 'LIBRE' CHECK (modalidad IN ('LIBRE', 'PROGRAMADA')),
+  duracion_programada_segundos INTEGER CHECK (duracion_programada_segundos BETWEEN 60 AND 86400),
   hora_inicio TIMESTAMPTZ NOT NULL,
   hora_fin_facturable TIMESTAMPTZ,
   hora_cierre TIMESTAMPTZ,
+  motivo_cierre TEXT,
   -- Snapshot de tarifa. Todos los importes se expresan en centavos USD.
   tarifa_hora_centavos INTEGER NOT NULL CHECK (tarifa_hora_centavos BETWEEN 1 AND 1000000),
   tiempo_pagado_centavos INTEGER NOT NULL DEFAULT 0 CHECK (tiempo_pagado_centavos >= 0),
@@ -55,13 +58,14 @@ CREATE TABLE sesiones_juego (
   UNIQUE (id, establecimiento_id),
   FOREIGN KEY (mesa_id, establecimiento_id) REFERENCES mesas(id, establecimiento_id),
   CHECK (hora_fin_facturable IS NULL OR hora_fin_facturable >= hora_inicio),
-  CHECK ((estado = 'ACTIVA' AND hora_fin_facturable IS NULL AND hora_cierre IS NULL)
-    OR (estado = 'POR_COBRAR' AND hora_fin_facturable IS NOT NULL AND hora_cierre IS NULL)
-    OR (estado = 'FINALIZADA' AND hora_fin_facturable IS NOT NULL AND hora_cierre IS NOT NULL))
+  CHECK ((modalidad='LIBRE' AND duracion_programada_segundos IS NULL)
+    OR (modalidad='PROGRAMADA' AND duracion_programada_segundos IS NOT NULL)),
+  CHECK (estado NOT IN ('POR_COBRAR','FINALIZADA','CANCELADA') OR hora_fin_facturable IS NOT NULL),
+  CHECK (estado NOT IN ('FINALIZADA','CANCELADA') OR hora_cierre IS NOT NULL)
 );
 
 CREATE UNIQUE INDEX una_sesion_abierta_por_mesa ON sesiones_juego(mesa_id)
-  WHERE estado IN ('ACTIVA', 'POR_COBRAR');
+  WHERE estado IN ('ACTIVA', 'PAUSADA', 'AGOTADA', 'POR_COBRAR');
 
 CREATE TABLE sesion_jugadores (
   id UUID PRIMARY KEY,
@@ -69,9 +73,26 @@ CREATE TABLE sesion_jugadores (
   establecimiento_id UUID NOT NULL,
   usuario_id UUID REFERENCES usuarios(id),
   alias TEXT NOT NULL CHECK (length(trim(alias)) > 0),
+  entrada_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  salida_en TIMESTAMPTZ,
   UNIQUE (id, sesion_id, establecimiento_id),
-  FOREIGN KEY (sesion_id, establecimiento_id) REFERENCES sesiones_juego(id, establecimiento_id)
+  FOREIGN KEY (sesion_id, establecimiento_id) REFERENCES sesiones_juego(id, establecimiento_id),
+  CHECK (salida_en IS NULL OR salida_en >= entrada_en)
 );
+
+CREATE TABLE sesion_pausas (
+  id UUID PRIMARY KEY,
+  sesion_id UUID NOT NULL,
+  establecimiento_id UUID NOT NULL,
+  inicio_en TIMESTAMPTZ NOT NULL,
+  fin_en TIMESTAMPTZ,
+  motivo TEXT NOT NULL CHECK (length(trim(motivo)) > 0),
+  creado_por UUID NOT NULL REFERENCES usuarios(id),
+  finalizado_por UUID REFERENCES usuarios(id),
+  FOREIGN KEY (sesion_id, establecimiento_id) REFERENCES sesiones_juego(id, establecimiento_id),
+  CHECK (fin_en IS NULL OR fin_en >= inicio_en)
+);
+CREATE UNIQUE INDEX una_pausa_abierta_por_sesion ON sesion_pausas(sesion_id) WHERE fin_en IS NULL;
 
 CREATE TABLE categorias_productos (
   id UUID PRIMARY KEY,

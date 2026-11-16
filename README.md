@@ -14,17 +14,21 @@ Implementado y probado actualmente:
 - Configuración de mesas: creación, activación y mantenimiento con protección de mesas ocupadas.
 - Catálogo configurable: categorías, proveedores, productos, precios, costos y stock mínimo.
 - Inventario Kardex: entradas con proveedor/costo/observación y ajustes físicos auditados.
+- Operación de mesas con sesiones libres o programadas, jugadores activos y cronómetros en segundos.
+- Pausas no facturables y aperturas retroactivas restringidas a ADMIN; extensiones para ADMIN/CAJERO.
+- El tiempo programado se congela al agotarse y la mesa continúa ocupada hasta saldar la cuenta.
 - Cálculo de tiempo exacto en segundos y redondeo monetario `half-up` al centavo.
 - Split Bill del tiempo por monto monetario libre.
 - Catálogo/consumo/Kardex y corte de cobro anterior como base evolutiva.
 - Tema visual Dark Luxury y contrato reemplazable `pos-web/public/logo.png`.
-- Pantalla administrativa React conectada a la API de configuración.
+- Pantallas React de mesas, configuración, catálogo/Kardex y corte inicial de cobros conectadas a la API.
+- PostgreSQL 17 y Redis 8 disponibles localmente mediante Docker Compose.
 
 ## Aplicaciones
 
 - `backend`: API REST, PostgreSQL, almacenamiento protegido de comprobantes y Socket.io.
-- `pos-web`: panel React para consultar la cuenta, seleccionar conceptos y validar transferencias.
-- `mobile`: se añadirá en las fases de identidad, mesas y experiencia móvil.
+- `pos-web`: panel React para operar mesas, administrar catálogo/configuración y gestionar cobros.
+- `mobile`: se añadirá en las fases de identidad y experiencia móvil.
 - `Contexto`: propuesta original, análisis integral y decisiones de diseño.
 
 ## Regla principal del cobro
@@ -41,9 +45,9 @@ Requisitos previstos:
 
 - Node.js 22 o superior.
 - PostgreSQL 17 recomendado.
-- Redis se incorporará al avanzar en cronómetros, presencia y escalado de Socket.io.
+- Docker Desktop con PostgreSQL 17 y Redis 8.
 
-Pasos generales, una vez finalizada la integración actual:
+Pasos generales:
 
 ```powershell
 npm install
@@ -58,12 +62,15 @@ npm run dev:pos
 
 La contraseña de `backend/.env` dentro de `DATABASE_URL` debe coincidir con `POSTGRES_PASSWORD` de `.env`.
 
+El bootstrap local crea únicamente el establecimiento `App Billars` y un ADMIN técnico. Las mesas, productos y transacciones se crean desde el POS; no se insertan datos demo.
+
 No utilizar secretos de ejemplo. `JWT_SECRET` debe ser aleatorio y tener al menos 32 caracteres. Las credenciales y códigos QR reales no se guardan en el repositorio.
 
 ## Documentación
 
 - `Contexto/Analisis integral y plan de implementacion.md`
 - `Contexto/Diseno de cobro y validacion visual de transferencias.md`
+- `Contexto/Estado de construccion - 2026-11-16.md`
 - `Contexto/Propuesta de Desarrollo y Arquitectura de Software.md.pdf`
 
 ## Orden de implementación

@@ -43,7 +43,8 @@ export async function updateTable(pool, { actor, tableId, input }) {
         'NUMERO_MESA_DUPLICADO', 'Ya existe una mesa con ese número.');
     }
     const openSession = await client.query(`SELECT id FROM sesiones_juego
-      WHERE mesa_id=$1 AND establecimiento_id=$2 AND estado IN ('ACTIVA','POR_COBRAR')`,
+      WHERE mesa_id=$1 AND establecimiento_id=$2
+        AND estado IN ('ACTIVA','PAUSADA','AGOTADA','POR_COBRAR')`,
     [tableId, actor.tenantId]);
     const affectsAvailability = input.numero !== undefined || input.activo !== undefined || input.estado !== undefined;
     assert(!openSession.rows[0] || !affectsAvailability, 409, 'MESA_EN_USO',

@@ -5,6 +5,7 @@ import { createConsumptionController } from '../controllers/consumos.js';
 import { createPaymentController } from '../controllers/pagos.js';
 import { createConfigurationController } from '../controllers/configuracion.js';
 import { createCatalogController } from '../controllers/catalogo.js';
+import { createSessionController } from '../controllers/sesiones.js';
 import { AppError } from '../errors.js';
 import { authenticate, requireRoles } from '../middleware/auth.js';
 import { validateBody, validateParams } from '../middleware/validate.js';
@@ -19,6 +20,10 @@ import {
   productParamsSchema, stockAdjustmentSchema, stockEntrySchema, supplierParamsSchema, updateCategorySchema,
   updateProductSchema, updateSupplierSchema,
 } from '../validators/catalogo.js';
+import {
+  addPlayerSchema, extendSessionSchema, openSessionSchema, playerParamsSchema, reasonSchema,
+  sessionOperationParamsSchema, tableSessionParamsSchema,
+} from '../validators/sesiones.js';
 
 export function createApiRouter(dependencies) {
   const router = Router();
@@ -27,6 +32,7 @@ export function createApiRouter(dependencies) {
   const payments = createPaymentController(dependencies);
   const configuration = createConfigurationController(dependencies);
   const catalog = createCatalogController(dependencies);
+  const sessions = createSessionController(dependencies);
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: dependencies.maxReceiptBytes, files: 1, fields: 2, fieldSize: 128 * 1024 },
@@ -69,6 +75,22 @@ export function createApiRouter(dependencies) {
     validateParams(productParamsSchema), validateBody(stockAdjustmentSchema), catalog.stockAdjustment);
   router.get('/inventario/productos/:productId/kardex',
     validateParams(productParamsSchema), catalog.listKardex);
+  router.get('/mesas/estado', sessions.listTables);
+  router.post('/mesas/:mesaId/sesiones', validateParams(tableSessionParamsSchema),
+    validateBody(openSessionSchema), sessions.open);
+  router.get('/sesiones/:sessionId', validateParams(sessionOperationParamsSchema), sessions.get);
+  router.post('/sesiones/:sessionId/pausar', requireRoles('ADMIN'),
+    validateParams(sessionOperationParamsSchema), validateBody(reasonSchema), sessions.pause);
+  router.post('/sesiones/:sessionId/reanudar', requireRoles('ADMIN'),
+    validateParams(sessionOperationParamsSchema), sessions.resume);
+  router.post('/sesiones/:sessionId/extender', validateParams(sessionOperationParamsSchema),
+    validateBody(extendSessionSchema), sessions.extend);
+  router.post('/sesiones/:sessionId/jugadores', validateParams(sessionOperationParamsSchema),
+    validateBody(addPlayerSchema), sessions.addPlayer);
+  router.delete('/sesiones/:sessionId/jugadores/:playerId',
+    validateParams(playerParamsSchema), sessions.removePlayer);
+  router.post('/sesiones/:sessionId/detener', validateParams(sessionOperationParamsSchema),
+    validateBody(reasonSchema), sessions.stop);
   router.get('/sesiones/:sessionId/cuenta', validateParams(sessionParamsSchema), accounts.get);
   router.post('/sesiones/:sessionId/consumos', validateParams(sessionParamsSchema),
     validateBody(consumptionSchema), consumptions.post);
