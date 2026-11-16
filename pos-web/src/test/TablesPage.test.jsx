@@ -28,6 +28,11 @@ describe('TablesPage', () => {
       if (url.endsWith('/mesas/table-1/sesiones') && options.method === 'POST') {
         return response({ sesion: session }, 201);
       }
+      if (url.endsWith('/sesiones/session-1/jugadores') && options.method === 'POST') {
+        return response({ sesion: { ...session, jugadores: [
+          ...session.jugadores, { id: 'player-2', alias: 'Luis', salida_en: null },
+        ] } }, 201);
+      }
       throw new Error(`URL inesperada: ${url}`);
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -46,6 +51,13 @@ describe('TablesPage', () => {
       modalidad: 'PROGRAMADA', duracion_programada_segundos: 3600,
       jugadores: [{ alias: 'Ana' }],
     });
+    expect(screen.queryByRole('heading', { name: 'Opciones para mesas activas' })).not.toBeInTheDocument();
+    const playersSection = screen.getByRole('heading', { name: 'Agregar jugador a una mesa' }).closest('section');
+    await user.type(within(playersSection).getByLabelText('Nuevo jugador'), 'Luis');
+    await user.click(within(playersSection).getByRole('button', { name: 'Agregar jugador' }));
+    expect(await screen.findByText('Luis')).toBeInTheDocument();
+    const playerCall = fetchMock.mock.calls.find(([url]) => url.endsWith('/sesiones/session-1/jugadores'));
+    expect(JSON.parse(playerCall[1].body)).toEqual({ alias: 'Luis' });
   });
 
   it('hace avanzar el tiempo libre y descender el programado entre lecturas del servidor', () => {
@@ -85,14 +97,20 @@ describe('TablesPage', () => {
     render(<TablesPage token="jwt-cajero" />);
 
     await user.click(await screen.findByRole('button', { name: 'A programado' }));
+    const modeForm = (await screen.findByRole('heading', { name: 'Cambiar modalidad' })).closest('form');
+    await user.type(within(modeForm).getByLabelText('Motivo de la acción'), 'Solicitud de los jugadores');
+    await user.click(within(modeForm).getByRole('button', { name: 'Confirmar acción' }));
     expect(await screen.findByText('Modalidad cambiada a tiempo programado.')).toBeInTheDocument();
     const changeCall = fetchMock.mock.calls.find(([url]) => url.endsWith('/cambiar-modalidad'));
     expect(JSON.parse(changeCall[1].body)).toEqual({
       modalidad: 'PROGRAMADA', duracion_programada_segundos: 3600,
-      motivo: 'Operación autorizada en mostrador',
+      motivo: 'Solicitud de los jugadores',
     });
 
     await user.click(screen.getByRole('button', { name: 'Cancelar apertura' }));
+    const cancelForm = (await screen.findByRole('heading', { name: 'Cancelar apertura' })).closest('form');
+    await user.type(within(cancelForm).getByLabelText('Motivo de la acción'), 'Apertura equivocada');
+    await user.click(within(cancelForm).getByRole('button', { name: 'Confirmar acción' }));
     expect(await screen.findByText('Apertura cancelada y mesa liberada.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Abrir mesa' })).toBeInTheDocument();
   });
