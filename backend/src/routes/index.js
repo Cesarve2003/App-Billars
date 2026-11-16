@@ -11,7 +11,7 @@ import { AppError } from '../errors.js';
 import { authenticate, requireRoles } from '../middleware/auth.js';
 import { validateBody, validateParams } from '../middleware/validate.js';
 import {
-  consumptionSchema, paymentParamsSchema, sessionParamsSchema,
+  cancelConsumptionSchema, consumptionParamsSchema, consumptionSchema, paymentParamsSchema, sessionParamsSchema,
 } from '../validators/pagos.js';
 import {
   createTableSchema, establishmentConfigurationSchema, tableParamsSchema, updateTableSchema,
@@ -107,6 +107,8 @@ export function createApiRouter(dependencies) {
   router.get('/sesiones/:sessionId/cuenta', validateParams(sessionParamsSchema), accounts.get);
   router.post('/sesiones/:sessionId/consumos', validateParams(sessionParamsSchema),
     validateBody(consumptionSchema), consumptions.post);
+  router.post('/sesiones/:sessionId/consumos/:consumptionId/anular',
+    validateParams(consumptionParamsSchema), validateBody(cancelConsumptionSchema), consumptions.cancel);
   router.post('/sesiones/:sessionId/pagos/transferencia', validateParams(sessionParamsSchema),
     upload.single('comprobante'), payments.transfer);
   router.get('/pagos/:paymentId/comprobante', validateParams(paymentParamsSchema), payments.receipt);

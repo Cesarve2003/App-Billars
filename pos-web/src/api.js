@@ -188,6 +188,12 @@ export async function registerSessionConsumption(token, sessionId, input) {
   });
 }
 
+export async function cancelSessionConsumption(token, sessionId, consumptionId, input) {
+  return authorizedJson(`/api/sesiones/${encodeURIComponent(sessionId)}/consumos/${encodeURIComponent(consumptionId)}/anular`, token, {
+    method: 'POST', body: JSON.stringify(input),
+  });
+}
+
 async function sessionAction(token, sessionId, action, body) {
   return (await authorizedJson(`/api/sesiones/${encodeURIComponent(sessionId)}/${action}`, token, {
     method: 'POST', ...(body ? { body: JSON.stringify(body) } : {}),

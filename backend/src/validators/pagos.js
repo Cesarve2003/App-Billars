@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const uuid = z.uuid();
 export const sessionParamsSchema = z.object({ sessionId: uuid }).strict();
 export const paymentParamsSchema = z.object({ paymentId: uuid }).strict();
+export const consumptionParamsSchema = z.object({ sessionId: uuid, consumptionId: uuid }).strict();
 const item = z.object({
   consumo_id: uuid,
   cantidad: z.number().int().min(1).max(1000),
@@ -31,4 +32,9 @@ export const paymentSchema = z.object({
 export const consumptionSchema = z.object({
   producto_id: uuid,
   cantidad: z.number().int().min(1).max(1000),
+}).strict();
+
+export const cancelConsumptionSchema = z.object({
+  tipo: z.enum(['NO_ENTREGADO', 'ENTREGADO']),
+  motivo: z.string().trim().min(3).max(500),
 }).strict();

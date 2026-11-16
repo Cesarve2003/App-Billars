@@ -23,19 +23,23 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 15. Turno de caja único y obligatorio por usuario antes de aceptar cualquier pago.
 16. Fondo inicial opcional, retiros/egresos auditados y cierre con esperado, contado y diferencia.
 17. Pantalla POS de caja para apertura, movimientos y arqueo.
+18. Comandas de bebidas desde cada mesa, con cierre automático del formulario tras confirmar.
+19. Corrección auditada de consumos con motivo y distinción entre no entregado/entregado.
+20. Reposición atómica de stock y movimiento compensatorio Kardex solo para productos no entregados.
 
 ## Persistencia local
 
 - `001_cobros.sql` fue aplicada sobre una base limpia recreada antes de existir información del negocio.
 - `001_cobros.sql` está congelada. La primera evolución se aplicó como `002_segmentos_sesion.sql`, que incorpora segmentos históricos y migra sesiones preexistentes.
 - `003_turnos_caja.sql` agrega turnos, movimientos y vínculo trazable desde cada pago al turno del cajero.
+- `004_anulaciones_consumo.sql` conserva anulaciones sin borrar consumos ni movimientos históricos.
 - El bootstrap local crea solo `App Billars` y el ADMIN técnico. No crea mesas, productos, sesiones ni transacciones ficticias.
 - PostgreSQL local es la autoridad operativa prevista; la sincronización cloud se implementará posteriormente mediante outbox/inbox e idempotencia.
 
 ## Validación ejecutada
 
-- Backend: 13 pruebas integradas aprobadas, incluido rechazo de cobro sin turno abierto.
-- Frontend: 18 pruebas aprobadas en 9 archivos.
+- Backend: 14 pruebas integradas aprobadas, incluidas anulaciones con y sin reposición.
+- Frontend: 21 pruebas aprobadas en 9 archivos.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.
 - Flujo comprobado contra PostgreSQL real: crear mesa temporal, abrir sesión programada, pausar, reanudar, extender, agregar/retirar jugador y detener.
@@ -43,6 +47,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 - Los registros temporales de la prueba real fueron eliminados; la base quedó sin mesas ni sesiones demo.
 - Flujo real adicional: conversión de modalidad conservando 120 segundos previos y cancelación con saldo cero/mesa disponible.
 - Caja real: fondo de 1000 centavos, retiro de 200, esperado 800, contado 750 y diferencia -50; registros temporales eliminados después.
+- Comanda real: salida de 2 unidades redujo stock de 3 a 1; anulación `NO_ENTREGADO` lo restauró a 3 y retiró el consumo de la cuenta. Datos temporales eliminados.
 
 ## Pendiente inmediato
 

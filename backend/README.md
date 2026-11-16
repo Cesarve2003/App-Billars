@@ -33,8 +33,12 @@ Todas las rutas requieren `Authorization: Bearer <JWT>` de un `ADMIN` o `CAJERO`
 - `DELETE /api/sesiones/:sessionId/jugadores/:playerId`
 - `POST /api/sesiones/:sessionId/detener`
 - `POST /api/sesiones/:sessionId/cancelar`
+- `POST /api/sesiones/:sessionId/consumos`
+- `POST /api/sesiones/:sessionId/consumos/:consumptionId/anular`
 
 Las sesiones admiten modalidad `LIBRE` o `PROGRAMADA`, entre 1 y 4 jugadores activos, pausa no facturable y tarifa histórica congelada al abrir. Cada cambio de modalidad cierra el segmento anterior y abre uno nuevo sin recalcular el pasado. Al agotarse una sesión programada, el cálculo deja de crecer sin liberar la mesa. Una apertura solo puede cancelarse si no tiene consumos ni pagos.
+
+Anular un consumo exige motivo y clasificación: `NO_ENTREGADO` crea una reposición compensatoria en Kardex; `ENTREGADO` conserva la salida física como merma. Los consumos con unidades pagadas no se anulan y requieren el futuro flujo de reembolso ADMIN.
 
 ### Cuenta y cobros
 

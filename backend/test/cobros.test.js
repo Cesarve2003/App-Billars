@@ -32,7 +32,9 @@ const ids = {
 };
 const secret = 'secreto-de-integracion-con-mas-de-32-caracteres';
 const jwtConfig = { secret, issuer: 'test', audience: 'pos-test' };
-const migrationPaths = ['001_cobros.sql', '002_segmentos_sesion.sql', '003_turnos_caja.sql'].map((name) =>
+const migrationPaths = [
+  '001_cobros.sql', '002_segmentos_sesion.sql', '003_turnos_caja.sql', '004_anulaciones_consumo.sql',
+].map((name) =>
   join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'db', 'migrations', name));
 
 class TestPool {
@@ -390,6 +392,38 @@ test('registra consumo, stock y Kardex en una sola transacción', async (t) => {
   assert.equal((await context.db.query('SELECT stock FROM productos WHERE id=$1', [ids.product])).rows[0].stock, 1);
 });
 
+test('anula consumos con motivo y repone stock solo cuando no fueron entregados', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const first = await addConsumption(context).expect(201);
+  const firstId = first.body.consumo.id;
+  const returned = await request(context.app)
+    .post(`/api/sesiones/${ids.session}/consumos/${firstId}/anular`)
+    .set('Authorization', `Bearer ${token()}`)
+    .send({ tipo: 'NO_ENTREGADO', motivo: 'Producto cargado por equivocación' }).expect(200);
+  assert.equal(returned.body.stock_actual, 2);
+  assert.equal(returned.body.cuenta.consumos.length, 0);
+  await request(context.app).post(`/api/sesiones/${ids.session}/consumos/${firstId}/anular`)
+    .set('Authorization', `Bearer ${token()}`)
+    .send({ tipo: 'NO_ENTREGADO', motivo: 'Intento duplicado' }).expect(409);
+
+  const second = await addConsumption(context).expect(201);
+  const secondId = second.body.consumo.id;
+  const consumed = await request(context.app)
+    .post(`/api/sesiones/${ids.session}/consumos/${secondId}/anular`)
+    .set('Authorization', `Bearer ${token()}`)
+    .send({ tipo: 'ENTREGADO', motivo: 'Bebida derramada por el cliente' }).expect(200);
+  assert.equal(consumed.body.stock_actual, null);
+  assert.equal((await context.db.query('SELECT stock FROM productos WHERE id=$1', [ids.product])).rows[0].stock, 1);
+  const movements = await context.db.query(`SELECT tipo,cantidad FROM kardex_movimientos
+    WHERE consumo_id IN ($1,$2) ORDER BY creado_en,id`, [firstId, secondId]);
+  assert.deepEqual(movements.rows.map((row) => `${row.tipo}:${row.cantidad}`).sort(), [
+    'ANULACION_CONSUMO:1', 'SALIDA_POS:-1', 'SALIDA_POS:-1',
+  ]);
+  const annulments = await context.db.query('SELECT tipo,motivo FROM consumo_anulaciones ORDER BY anulado_en,consumo_id');
+  assert.deepEqual(annulments.rows.map((row) => row.tipo).sort(), ['ENTREGADO', 'NO_ENTREGADO']);
+});
+
 test('rechaza cualquier cobro cuando el personal no tiene turno de caja abierto', async (t) => {
   const context = await setup();
   t.after(() => context.db.close());
@@ -430,6 +464,11 @@ test('el parcial es idempotente, no toca stock y no libera la mesa', async (t) =
   assert.equal((await context.db.query('SELECT count(*)::int AS total FROM transacciones_pago')).rows[0].total, 1);
   assert.equal((await context.db.query('SELECT turno_caja_id FROM transacciones_pago')).rows[0].turno_caja_id, ids.shift);
   assert.equal(context.storage.files.size, 1);
+  await request(context.app)
+    .post(`/api/sesiones/${ids.session}/consumos/${account.consumos[0].id}/anular`)
+    .set('Authorization', `Bearer ${token()}`)
+    .send({ tipo: 'NO_ENTREGADO', motivo: 'No debe anularse porque ya fue pagado' }).expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'CONSUMO_PAGADO'));
 });
 
 test('TOTAL fija hora, cubre pendientes, libera y protege el comprobante', async (t) => {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  addTablePlayer, ApiError, cancelTableSession, changeTableSessionModality, extendTableSession,
+  addTablePlayer, ApiError, cancelSessionConsumption, cancelTableSession, changeTableSessionModality, extendTableSession,
   getCatalogProducts, getOperationalTables, openTableSession, pauseTableSession, removeTablePlayer,
   registerSessionConsumption, resumeTableSession, stopTableSession,
 } from '../api.js';
@@ -22,6 +22,8 @@ export default function TablesPage({ token, onCharge = () => {} }) {
   const [orderingTableId, setOrderingTableId] = useState('');
   const [products, setProducts] = useState([]);
   const [order, setOrder] = useState({ producto_id: '', cantidad: '1' });
+  const [cancelingConsumption, setCancelingConsumption] = useState(null);
+  const [cancelConsumptionForm, setCancelConsumptionForm] = useState({ tipo: 'NO_ENTREGADO', motivo: '' });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [message, setMessage] = useState('');
@@ -130,6 +132,25 @@ export default function TablesPage({ token, onCharge = () => {} }) {
     setProducts((current) => current.map((product) => product.id === order.producto_id
       ? { ...product, stock: result.stock_actual } : product));
     setOrder((current) => ({ ...current, cantidad: '1' }));
+    setOrderingTableId('');
+  }
+
+  async function submitConsumptionCancellation(event) {
+    event.preventDefault();
+    const table = tables.find((item) => item.id === cancelingConsumption?.tableId);
+    if (!table?.sesion) return;
+    const result = await perform(() => cancelSessionConsumption(
+      token, table.sesion.sesion_id, cancelingConsumption.item.id, cancelConsumptionForm,
+    ), cancelConsumptionForm.tipo === 'NO_ENTREGADO'
+      ? 'Consumo anulado y stock repuesto.' : 'Consumo retirado de la cuenta y registrado como entregado.');
+    if (!result) return;
+    replaceSession({ ...result.cuenta, jugadores: table.sesion.jugadores });
+    if (result.stock_actual !== null) {
+      setProducts((current) => current.map((product) => product.id === result.producto_id
+        ? { ...product, stock: result.stock_actual } : product));
+    }
+    setCancelingConsumption(null);
+    setCancelConsumptionForm({ tipo: 'NO_ENTREGADO', motivo: '' });
   }
 
   if (!token) return <div className="card empty-state"><h2>Control de mesas</h2><p>Ingrese un token de personal para cargar la operación real.</p></div>;
@@ -150,6 +171,7 @@ export default function TablesPage({ token, onCharge = () => {} }) {
         {tables.map((table) => <TableCard key={table.id} table={table} onOpen={() => setOpening(table)}
           now={clockNow} onCharge={() => onCharge(table.sesion?.sesion_id)}
           onOrder={() => startOrder(table)}
+          onCancelConsumption={(item) => setCancelingConsumption({ tableId: table.id, item })}
           onAction={(type) => action(table, type)} onRemovePlayer={(id) => removePlayer(table, id)} />)}
         {!tables.length && !loading && <div className="card empty-state">Cree y active mesas desde Configuración.</div>}
       </div>
@@ -182,6 +204,21 @@ export default function TablesPage({ token, onCharge = () => {} }) {
         );
       })()}
 
+      {cancelingConsumption && (() => {
+        const table = tables.find((item) => item.id === cancelingConsumption.tableId);
+        return (
+          <form className="card operation-panel cancellation-panel" onSubmit={submitConsumptionCancellation}>
+            <div className="section-heading"><div><span className="eyebrow">Corrección auditada</span><h2>Retirar {cancelingConsumption.item.nombre} de Mesa {table?.numero}</h2></div><button className="compact-button" type="button" onClick={() => setCancelingConsumption(null)}>Cerrar</button></div>
+            <p className="operation-help">El consumo desaparecerá de la cuenta, pero conservará su historial. Indique si el producto regresó físicamente al inventario.</p>
+            <div className="form-grid">
+              <label>Estado del producto<select aria-label="Estado del producto anulado" value={cancelConsumptionForm.tipo} onChange={(event) => setCancelConsumptionForm((current) => ({ ...current, tipo: event.target.value }))}><option value="NO_ENTREGADO">No entregado · reponer stock</option><option value="ENTREGADO">Entregado o consumido · no reponer</option></select></label>
+              <label className="wide">Motivo obligatorio<textarea aria-label="Motivo de anulación del consumo" minLength="3" maxLength="500" value={cancelConsumptionForm.motivo} onChange={(event) => setCancelConsumptionForm((current) => ({ ...current, motivo: event.target.value }))} required /></label>
+            </div>
+            <button className="danger-button" type="submit">Anular consumo</button>
+          </form>
+        );
+      })()}
+
       {operableTables.length > 0 && (
         <section className="card operation-panel compact-operations">
           <div className="section-heading"><div><span className="eyebrow">Acciones auditadas</span><h2>Opciones para mesas activas</h2></div></div>
@@ -199,7 +236,7 @@ export default function TablesPage({ token, onCharge = () => {} }) {
   );
 }
 
-function TableCard({ table, now, onOpen, onCharge, onOrder, onAction, onRemovePlayer }) {
+function TableCard({ table, now, onOpen, onCharge, onOrder, onCancelConsumption, onAction, onRemovePlayer }) {
   const session = table.sesion;
   if (!session) return (
     <article className="card billiard-table available-table">
@@ -218,6 +255,7 @@ function TableCard({ table, now, onOpen, onCharge, onOrder, onAction, onRemovePl
       <div className="clock-display">{formatDuration(seconds)}</div>
       <div className="table-metrics"><span>{session.modalidad}</span><strong>{formatMoney(session.tiempo_saldo_centavos)}</strong></div>
       <div className="consumption-summary"><span>Consumos</span><strong>{formatMoney((session.consumos ?? []).reduce((sum, item) => sum + item.saldo_centavos, 0))}</strong></div>
+      {(session.consumos ?? []).length > 0 && <div className="table-consumptions">{session.consumos.map((item) => <div key={item.id}><span>{item.cantidad} × {item.nombre}</span><strong>{formatMoney(item.saldo_centavos)}</strong><button type="button" onClick={() => onCancelConsumption(item)} disabled={item.cantidad_pagada > 0}>Corregir</button></div>)}</div>}
       <div className="player-list">{activePlayers.map((player) => <span key={player.id}>{player.alias}{activePlayers.length > 1 && <button type="button" aria-label={`Retirar a ${player.alias}`} onClick={() => onRemovePlayer(player.id)}>×</button>}</span>)}</div>
       <div className="table-actions">
         {session.estado_sesion === 'PAUSADA' ? <button type="button" onClick={() => onAction('resume')}>Reanudar</button> : session.estado_sesion !== 'POR_COBRAR' && <button type="button" onClick={() => onAction('pause')}>Pausar</button>}

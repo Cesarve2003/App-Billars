@@ -130,10 +130,17 @@ describe('TablesPage', () => {
         return response({
           stock_actual: 3,
           cuenta: { ...session, version: 2, consumos: [{
-            id: 'consumption-1', nombre: 'Cola', cantidad: 2, pendiente: 2,
+            id: 'consumption-1', producto_id: product.id, nombre: 'Cola', cantidad: 2, cantidad_pagada: 0, pendiente: 2,
             precio_unitario_centavos: 150, saldo_centavos: 300,
           }] },
         }, 201);
+      }
+      if (url.endsWith('/sesiones/session-order/consumos/consumption-1/anular') && options.method === 'POST') {
+        return response({
+          producto_id: product.id, stock_actual: 5,
+          cuenta: { ...session, version: 3, consumos: [] },
+          anulacion: { consumo_id: 'consumption-1', tipo: 'NO_ENTREGADO' },
+        });
       }
       throw new Error(`URL inesperada: ${url}`);
     });
@@ -150,6 +157,18 @@ describe('TablesPage', () => {
     expect(await screen.findByText('Bebida agregada a la cuenta y descontada del inventario.')).toBeInTheDocument();
     const post = fetchMock.mock.calls.find(([url]) => url.endsWith('/sesiones/session-order/consumos'));
     expect(JSON.parse(post[1].body)).toEqual({ producto_id: product.id, cantidad: 2 });
-    expect(within(form).getByText(/stock 3/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Agregar bebida a Mesa 4' })).not.toBeInTheDocument();
+    expect(screen.getByText('2 × Cola')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Corregir' }));
+    const cancellationForm = (await screen.findByRole('heading', { name: 'Retirar Cola de Mesa 4' })).closest('form');
+    await user.type(within(cancellationForm).getByLabelText('Motivo de anulación del consumo'), 'Se agregó por equivocación');
+    await user.click(within(cancellationForm).getByRole('button', { name: 'Anular consumo' }));
+    expect(await screen.findByText('Consumo anulado y stock repuesto.')).toBeInTheDocument();
+    expect(screen.queryByText('2 × Cola')).not.toBeInTheDocument();
+    const cancellationCall = fetchMock.mock.calls.find(([url]) => url.endsWith('/consumption-1/anular'));
+    expect(JSON.parse(cancellationCall[1].body)).toEqual({
+      tipo: 'NO_ENTREGADO', motivo: 'Se agregó por equivocación',
+    });
   });
 });

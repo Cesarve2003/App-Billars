@@ -1,4 +1,4 @@
-import { registerConsumption } from '../services/consumos.js';
+import { cancelConsumption, registerConsumption } from '../services/consumos.js';
 
 export function createConsumptionController({ pool }) {
   return {
@@ -10,5 +10,9 @@ export function createConsumptionController({ pool }) {
       });
       res.status(201).json(result);
     },
+    cancel: async (req, res) => res.json(await cancelConsumption(pool, {
+      actor: req.actor, sessionId: req.params.sessionId,
+      consumptionId: req.params.consumptionId, input: req.validatedBody,
+    })),
   };
 }

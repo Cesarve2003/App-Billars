@@ -21,7 +21,7 @@ export function accountSnapshot(session, consumptions, now = new Date()) {
   assert(Number.isSafeInteger(timePaid) && timePaid >= 0 && timePaid <= timeTotal,
     409, 'TIEMPO_PAGADO_INVALIDO', 'El tiempo pagado supera el tiempo facturable.');
   const items = consumptions.map((row) => ({
-    id: row.id, nombre: row.nombre_producto, cantidad: row.cantidad,
+    id: row.id, producto_id: row.producto_id, nombre: row.nombre_producto, cantidad: row.cantidad,
     cantidad_pagada: row.cantidad_pagada, pendiente: row.cantidad - row.cantidad_pagada,
     precio_unitario_centavos: row.precio_unitario_centavos,
     saldo_centavos: (row.cantidad - row.cantidad_pagada) * row.precio_unitario_centavos,

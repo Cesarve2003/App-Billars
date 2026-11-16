@@ -31,6 +31,8 @@ export async function findConsumptions(client, sessionId, tenantId) {
         AND k.cantidad = -d.cantidad
     ) AS inventario_registrado
     FROM detalle_consumos d WHERE d.sesion_id = $1 AND d.establecimiento_id = $2
+      AND NOT EXISTS (SELECT 1 FROM consumo_anulaciones a
+        WHERE a.consumo_id=d.id AND a.sesion_id=d.sesion_id AND a.establecimiento_id=d.establecimiento_id)
     ORDER BY d.creado_en, d.id
   `, [sessionId, tenantId]);
   return rows;
