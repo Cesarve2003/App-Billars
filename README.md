@@ -18,6 +18,8 @@ Implementado y probado actualmente:
 - Pausas no facturables y aperturas retroactivas restringidas a ADMIN; extensiones para ADMIN/CAJERO.
 - Conversión `LIBRE ↔ PROGRAMADA` mediante segmentos históricos; cada tramo conserva modalidad, duración y tarifa.
 - Cancelación auditada de aperturas erróneas por ADMIN/CAJERO, únicamente sin consumos ni pagos.
+- Turnos de caja obligatorios por usuario, con fondo inicial, retiros/egresos y arqueo de diferencias.
+- Todo nuevo pago queda vinculado al turno abierto del personal que lo registra.
 - El tiempo programado se congela al agotarse y la mesa continúa ocupada hasta saldar la cuenta.
 - Cálculo de tiempo exacto en segundos y redondeo monetario `half-up` al centavo.
 - Split Bill del tiempo por monto monetario libre.

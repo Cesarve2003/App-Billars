@@ -28,10 +28,11 @@ const ids = {
   category: '51000000-0000-4000-8000-000000000001',
   supplier: '52000000-0000-4000-8000-000000000001',
   secondProduct: '53000000-0000-4000-8000-000000000001',
+  shift: '54000000-0000-4000-8000-000000000001',
 };
 const secret = 'secreto-de-integracion-con-mas-de-32-caracteres';
 const jwtConfig = { secret, issuer: 'test', audience: 'pos-test' };
-const migrationPaths = ['001_cobros.sql', '002_segmentos_sesion.sql'].map((name) =>
+const migrationPaths = ['001_cobros.sql', '002_segmentos_sesion.sql', '003_turnos_caja.sql'].map((name) =>
   join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'db', 'migrations', name));
 
 class TestPool {
@@ -78,6 +79,9 @@ async function setup() {
   await db.query(`INSERT INTO productos
     (id,establecimiento_id,nombre,precio_centavos,costo_unitario_centavos,stock)
     VALUES ($1,$2,'Agua',150,80,2)`, [ids.product, ids.tenant]);
+  await db.query(`INSERT INTO turnos_caja
+    (id,establecimiento_id,usuario_id,fondo_inicial_centavos)
+    VALUES ($1,$2,$3,0)`, [ids.shift, ids.tenant, ids.admin]);
   const pool = new TestPool(db);
   const storage = new MemoryStorage();
   const app = createApp({
@@ -219,6 +223,40 @@ test('ADMIN configura catálogo y registra una entrada Kardex atómica', async (
   assert.deepEqual(adjustedMovement.rows[0], { tipo: 'AJUSTE', cantidad: -2, saldo_anterior: 12, saldo_nuevo: 10 });
 });
 
+test('exige y arquea un turno de caja propio con movimientos auditados', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const cashierToken = token(ids.cashier, ids.tenant, 'CAJERO');
+  const opened = await request(context.app).post('/api/caja/turnos')
+    .set('Authorization', `Bearer ${cashierToken}`)
+    .send({ fondo_inicial_centavos: 1000 }).expect(201);
+  assert.equal(opened.body.turno.efectivo_esperado_actual_centavos, 1000);
+
+  await request(context.app).post('/api/caja/turnos')
+    .set('Authorization', `Bearer ${cashierToken}`)
+    .send({ fondo_inicial_centavos: 0 }).expect(409);
+  const shiftId = opened.body.turno.id;
+  const movement = await request(context.app).post(`/api/caja/turnos/${shiftId}/movimientos`)
+    .set('Authorization', `Bearer ${cashierToken}`)
+    .send({ tipo: 'RETIRO', monto_centavos: 250, motivo: 'Retiro preventivo de efectivo' }).expect(201);
+  assert.equal(movement.body.movimiento.monto_centavos, 250);
+  await request(context.app).post(`/api/caja/turnos/${shiftId}/movimientos`)
+    .set('Authorization', `Bearer ${cashierToken}`)
+    .send({ tipo: 'EGRESO', monto_centavos: 800, motivo: 'No debe superar el disponible' }).expect(409);
+
+  const current = await request(context.app).get('/api/caja/turno-actual')
+    .set('Authorization', `Bearer ${cashierToken}`).expect(200);
+  assert.equal(current.body.turno.efectivo_esperado_actual_centavos, 750);
+  const closed = await request(context.app).post(`/api/caja/turnos/${shiftId}/cerrar`)
+    .set('Authorization', `Bearer ${cashierToken}`)
+    .send({ efectivo_contado_centavos: 700, observacion: 'Faltante informado para revisión' }).expect(200);
+  assert.equal(closed.body.turno.efectivo_esperado_centavos, 750);
+  assert.equal(closed.body.turno.diferencia_centavos, -50);
+  const afterClose = await request(context.app).get('/api/caja/turno-actual')
+    .set('Authorization', `Bearer ${cashierToken}`).expect(200);
+  assert.equal(afterClose.body.turno, null);
+});
+
 test('controla sesión programada, pausa no facturable, jugadores y cierre de tiempo', async (t) => {
   const context = await setup();
   t.after(() => context.db.close());
@@ -352,6 +390,22 @@ test('registra consumo, stock y Kardex en una sola transacción', async (t) => {
   assert.equal((await context.db.query('SELECT stock FROM productos WHERE id=$1', [ids.product])).rows[0].stock, 1);
 });
 
+test('rechaza cualquier cobro cuando el personal no tiene turno de caja abierto', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await context.db.query('DELETE FROM turnos_caja WHERE id=$1', [ids.shift]);
+  const account = await getAccount(context.app);
+  const data = {
+    modo: 'TOTAL', version_cuenta: account.version,
+    monto_esperado_centavos: account.saldo_centavos,
+    verificado_visualmente: true, monto_tiempo_centavos: 0, items: [],
+  };
+  await transfer(context, data, '60000000-0000-4000-8000-000000000009').expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'TURNO_CAJA_REQUERIDO'));
+  assert.equal((await context.db.query('SELECT count(*)::int AS total FROM transacciones_pago')).rows[0].total, 0);
+  assert.equal(context.storage.files.size, 0);
+});
+
 test('el parcial es idempotente, no toca stock y no libera la mesa', async (t) => {
   const context = await setup();
   t.after(() => context.db.close());
@@ -374,6 +428,7 @@ test('el parcial es idempotente, no toca stock y no libera la mesa', async (t) =
   assert.equal(retry.body.repetido, true);
   assert.equal(retry.body.pago_id, first.body.pago_id);
   assert.equal((await context.db.query('SELECT count(*)::int AS total FROM transacciones_pago')).rows[0].total, 1);
+  assert.equal((await context.db.query('SELECT turno_caja_id FROM transacciones_pago')).rows[0].turno_caja_id, ids.shift);
   assert.equal(context.storage.files.size, 1);
 });
 

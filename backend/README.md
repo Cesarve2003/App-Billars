@@ -38,6 +38,15 @@ Las sesiones admiten modalidad `LIBRE` o `PROGRAMADA`, entre 1 y 4 jugadores act
 
 ### Cuenta y cobros
 
+Antes de registrar cualquier cobro, el usuario debe tener un turno propio abierto:
+
+- `GET /api/caja/turno-actual`
+- `POST /api/caja/turnos`
+- `POST /api/caja/turnos/:shiftId/movimientos`
+- `POST /api/caja/turnos/:shiftId/cerrar`
+
+El fondo inicial se normaliza a cero cuando se omite. Los movimientos `EGRESO` y `RETIRO` exigen motivo y no pueden superar el efectivo esperado. El cierre conserva esperado, contado, diferencia y observación sin reescribir el arqueo.
+
 - `GET /api/sesiones/:sessionId/cuenta`
 - `POST /api/sesiones/:sessionId/consumos` con JSON `{ "producto_id": "...", "cantidad": 1 }`
 - `POST /api/sesiones/:sessionId/pagos/transferencia` con `Idempotency-Key: <UUID>` y multipart:

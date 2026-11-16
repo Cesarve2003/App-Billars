@@ -6,6 +6,7 @@ import { createPaymentController } from '../controllers/pagos.js';
 import { createConfigurationController } from '../controllers/configuracion.js';
 import { createCatalogController } from '../controllers/catalogo.js';
 import { createSessionController } from '../controllers/sesiones.js';
+import { createCashController } from '../controllers/caja.js';
 import { AppError } from '../errors.js';
 import { authenticate, requireRoles } from '../middleware/auth.js';
 import { validateBody, validateParams } from '../middleware/validate.js';
@@ -24,6 +25,7 @@ import {
   addPlayerSchema, changeModalitySchema, extendSessionSchema, openSessionSchema, playerParamsSchema,
   reasonSchema, sessionOperationParamsSchema, tableSessionParamsSchema,
 } from '../validators/sesiones.js';
+import { cashMovementSchema, closeShiftSchema, openShiftSchema, shiftParamsSchema } from '../validators/caja.js';
 
 export function createApiRouter(dependencies) {
   const router = Router();
@@ -33,6 +35,7 @@ export function createApiRouter(dependencies) {
   const configuration = createConfigurationController(dependencies);
   const catalog = createCatalogController(dependencies);
   const sessions = createSessionController(dependencies);
+  const cash = createCashController(dependencies);
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: dependencies.maxReceiptBytes, files: 1, fields: 2, fieldSize: 128 * 1024 },
@@ -76,6 +79,12 @@ export function createApiRouter(dependencies) {
   router.get('/inventario/productos/:productId/kardex',
     validateParams(productParamsSchema), catalog.listKardex);
   router.get('/mesas/estado', sessions.listTables);
+  router.get('/caja/turno-actual', cash.current);
+  router.post('/caja/turnos', validateBody(openShiftSchema), cash.open);
+  router.post('/caja/turnos/:shiftId/movimientos', validateParams(shiftParamsSchema),
+    validateBody(cashMovementSchema), cash.movement);
+  router.post('/caja/turnos/:shiftId/cerrar', validateParams(shiftParamsSchema),
+    validateBody(closeShiftSchema), cash.close);
   router.post('/mesas/:mesaId/sesiones', validateParams(tableSessionParamsSchema),
     validateBody(openSessionSchema), sessions.open);
   router.get('/sesiones/:sessionId', validateParams(sessionOperationParamsSchema), sessions.get);

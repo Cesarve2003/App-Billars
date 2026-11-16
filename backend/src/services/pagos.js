@@ -34,6 +34,10 @@ export async function registerTransfer(pool, storage, { actor, sessionId, input,
       return { ...savedResult, repetido: true };
     }
     const session = await findSession(client, sessionId, actor.tenantId, true);
+    const { rows: shifts } = await client.query(`SELECT id FROM turnos_caja
+      WHERE establecimiento_id=$1 AND usuario_id=$2 AND estado='ABIERTO' FOR UPDATE`,
+    [actor.tenantId, actor.userId]);
+    assert(shifts[0], 409, 'TURNO_CAJA_REQUERIDO', 'Abra un turno de caja antes de registrar cobros.');
     assert(session.estado !== 'FINALIZADA', 409, 'SESION_CERRADA', 'La sesión ya está cerrada.');
     assert(session.estado_mesa === 'OCUPADA', 409, 'MESA_INCONSISTENTE', 'La mesa requiere revisión.');
     assert(session.version === input.version_cuenta, 409, 'CUENTA_CAMBIO', 'La cuenta cambió. Actualícela antes de cobrar.');
@@ -70,12 +74,12 @@ export async function registerTransfer(pool, storage, { actor, sessionId, input,
     const storageKey = `${randomUUID()}.jpg`;
     const receiptUrl = `/api/pagos/${paymentId}/comprobante`;
     await client.query(`INSERT INTO transacciones_pago
-      (id, establecimiento_id, sesion_id, jugador_id, cajero_id, metodo, estado, monto_centavos,
+      (id, establecimiento_id, sesion_id, jugador_id, cajero_id, turno_caja_id, metodo, estado, monto_centavos,
        comprobante_img_url, comprobante_storage_key, comprobante_sha256, comprobante_mime,
        idempotency_key, request_hash, resultado, verificado_visualmente)
-      VALUES ($1,$2,$3,$4,$5,'TRANSFERENCIA','VALIDADO',$6,$7,$8,$9,'image/jpeg',$10,$11,'{}',TRUE)`,
+      VALUES ($1,$2,$3,$4,$5,$6,'TRANSFERENCIA','VALIDADO',$7,$8,$9,$10,'image/jpeg',$11,$12,'{}',TRUE)`,
     [paymentId, actor.tenantId, sessionId, input.jugador_id ?? null, actor.userId,
-      amount, receiptUrl, storageKey, image.sha256, key, fingerprint]);
+      shifts[0].id, amount, receiptUrl, storageKey, image.sha256, key, fingerprint]);
 
     for (const item of details) {
       await client.query(`INSERT INTO pagos_detalle

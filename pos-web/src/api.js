@@ -188,6 +188,28 @@ async function sessionAction(token, sessionId, action, body) {
   })).sesion;
 }
 
+export async function getCurrentCashShift(token) {
+  return (await authorizedJson('/api/caja/turno-actual', token))?.turno ?? null;
+}
+
+export async function openCashShift(token, fondoInicialCentavos) {
+  return (await authorizedJson('/api/caja/turnos', token, {
+    method: 'POST', body: JSON.stringify({ fondo_inicial_centavos: fondoInicialCentavos }),
+  })).turno;
+}
+
+export async function registerCashMovement(token, shiftId, input) {
+  return (await authorizedJson(`/api/caja/turnos/${encodeURIComponent(shiftId)}/movimientos`, token, {
+    method: 'POST', body: JSON.stringify(input),
+  })).movimiento;
+}
+
+export async function closeCashShift(token, shiftId, input) {
+  return (await authorizedJson(`/api/caja/turnos/${encodeURIComponent(shiftId)}/cerrar`, token, {
+    method: 'POST', body: JSON.stringify(input),
+  })).turno;
+}
+
 export async function getAccount(sessionId, token, signal) {
   const response = await fetch(`${apiConfig.baseUrl}/api/sesiones/${encodeURIComponent(sessionId)}/cuenta`, {
     headers: { Authorization: `Bearer ${token}` },

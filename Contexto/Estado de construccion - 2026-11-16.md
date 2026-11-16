@@ -20,28 +20,33 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 12. Pantalla POS de mesas con apertura, cronómetros, jugadores y acciones operativas.
 13. Cambio `LIBRE ↔ PROGRAMADA` conservando segmentos históricos con modalidad, duración y tarifa.
 14. Cancelación auditada por ADMIN/CAJERO, bloqueada cuando existen consumos o pagos.
+15. Turno de caja único y obligatorio por usuario antes de aceptar cualquier pago.
+16. Fondo inicial opcional, retiros/egresos auditados y cierre con esperado, contado y diferencia.
+17. Pantalla POS de caja para apertura, movimientos y arqueo.
 
 ## Persistencia local
 
 - `001_cobros.sql` fue aplicada sobre una base limpia recreada antes de existir información del negocio.
 - `001_cobros.sql` está congelada. La primera evolución se aplicó como `002_segmentos_sesion.sql`, que incorpora segmentos históricos y migra sesiones preexistentes.
+- `003_turnos_caja.sql` agrega turnos, movimientos y vínculo trazable desde cada pago al turno del cajero.
 - El bootstrap local crea solo `App Billars` y el ADMIN técnico. No crea mesas, productos, sesiones ni transacciones ficticias.
 - PostgreSQL local es la autoridad operativa prevista; la sincronización cloud se implementará posteriormente mediante outbox/inbox e idempotencia.
 
 ## Validación ejecutada
 
-- Backend: 11 pruebas integradas aprobadas.
-- Frontend: 17 pruebas aprobadas.
+- Backend: 13 pruebas integradas aprobadas, incluido rechazo de cobro sin turno abierto.
+- Frontend: 18 pruebas aprobadas en 9 archivos.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.
 - Flujo comprobado contra PostgreSQL real: crear mesa temporal, abrir sesión programada, pausar, reanudar, extender, agregar/retirar jugador y detener.
 - Resultado real: sesión en `POR_COBRAR` y mesa todavía `OCUPADA`.
 - Los registros temporales de la prueba real fueron eliminados; la base quedó sin mesas ni sesiones demo.
 - Flujo real adicional: conversión de modalidad conservando 120 segundos previos y cancelación con saldo cero/mesa disponible.
+- Caja real: fondo de 1000 centavos, retiro de 200, esperado 800, contado 750 y diferencia -50; registros temporales eliminados después.
 
 ## Pendiente inmediato
 
-1. Caja obligatoria y rediseño de transferencias: pendiente 15 minutos, número único, imagen opcional, reserva de conceptos y aprobación.
+1. Rediseño de transferencias: pendiente 15 minutos, número único, imagen opcional, reserva de conceptos y aprobación.
 2. Autenticación real para sustituir el token manual de desarrollo.
 3. Eventos Socket.io de cronómetro y actualización de mesa.
 4. Aplicación móvil Android y notificaciones FCM.
