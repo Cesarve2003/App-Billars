@@ -236,7 +236,7 @@ export async function removePlayer(pool, { actor, sessionId, playerId }, clock =
   } catch (error) { await rollback(client); throw error; } finally { client.release(); }
 }
 
-export async function stopSession(pool, { actor, sessionId, reason }, clock = () => new Date()) {
+export async function stopSession(pool, { actor, sessionId }, clock = () => new Date()) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -244,6 +244,7 @@ export async function stopSession(pool, { actor, sessionId, reason }, clock = ()
     assert(['ACTIVA', 'PAUSADA', 'AGOTADA'].includes(session.estado), 409,
       'SESION_NO_DETENIBLE', 'La sesión no se puede detener en su estado actual.');
     const now = clock();
+    const reason = 'Tiempo detenido desde el POS';
     if (session.estado === 'PAUSADA') {
       await client.query(`UPDATE sesion_pausas SET fin_en=$1,finalizado_por=$2
         WHERE sesion_id=$3 AND establecimiento_id=$4 AND fin_en IS NULL`,

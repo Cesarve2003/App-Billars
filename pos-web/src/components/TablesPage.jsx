@@ -91,7 +91,7 @@ export default function TablesPage({ token, onCharge = () => {} }) {
         motivo: input.motivo,
       }), `Modalidad cambiada a ${target === 'LIBRE' ? 'tiempo libre' : 'tiempo programado'}.`);
     }
-    if (type === 'stop') updated = await perform(() => stopTableSession(token, sessionId, input.motivo), 'Tiempo detenido; cuenta pendiente de cobro.');
+    if (type === 'stop') updated = await perform(() => stopTableSession(token, sessionId), 'Tiempo detenido; cuenta pendiente de cobro.');
     if (type === 'cancel') updated = await perform(() => cancelTableSession(token, sessionId, input.motivo), 'Apertura cancelada y mesa liberada.');
     if (updated) {
       replaceSession(updated);
@@ -102,7 +102,7 @@ export default function TablesPage({ token, onCharge = () => {} }) {
   }
 
   function requestAction(table, type) {
-    if (type === 'resume') { action(table, type); return; }
+    if (['resume', 'stop'].includes(type)) { action(table, type); return; }
     setPendingAction({ tableId: table.id, type });
     setActionForm({ motivo: '', minutos: type === 'mode' && table.sesion.modalidad === 'LIBRE' ? '60' : '15' });
   }
@@ -111,6 +111,15 @@ export default function TablesPage({ token, onCharge = () => {} }) {
     event.preventDefault();
     const table = tables.find((item) => item.id === pendingAction?.tableId);
     if (table) await action(table, pendingAction.type, actionForm);
+  }
+
+  async function chargeTable(table) {
+    if (table.sesion.estado_sesion === 'POR_COBRAR') {
+      onCharge(table.sesion.sesion_id);
+      return;
+    }
+    const stopped = await action(table, 'stop');
+    if (stopped) onCharge(stopped.sesion_id);
   }
 
   async function addPlayer(table) {
@@ -186,7 +195,7 @@ export default function TablesPage({ token, onCharge = () => {} }) {
       {message && <div className="alert alert-success page-alert" role="status">{message}</div>}
       <div className="tables-board">
         {tables.map((table) => <TableCard key={table.id} table={table} onOpen={() => setOpening(table)}
-          now={clockNow} onCharge={() => onCharge(table.sesion?.sesion_id)}
+          now={clockNow} onCharge={() => chargeTable(table)}
           onOrder={() => startOrder(table)}
           onCancelConsumption={(item) => setCancelingConsumption({ tableId: table.id, item })}
           onAction={(type) => requestAction(table, type)} onRemovePlayer={(id) => removePlayer(table, id)} />)}
@@ -241,7 +250,7 @@ export default function TablesPage({ token, onCharge = () => {} }) {
           || (pendingAction.type === 'mode' && table?.sesion.modalidad === 'LIBRE');
         const titles = {
           pause: 'Pausar sesión', extend: 'Extender tiempo programado', mode: 'Cambiar modalidad',
-          stop: 'Detener tiempo', cancel: 'Cancelar apertura',
+          cancel: 'Cancelar apertura',
         };
         return (
           <form className="card operation-panel action-dialog" onSubmit={submitAction}>
@@ -296,7 +305,7 @@ function TableCard({ table, now, onOpen, onCharge, onOrder, onCancelConsumption,
         {session.estado_sesion !== 'POR_COBRAR' && <button type="button" onClick={() => onAction('stop')}>Detener</button>}
         {session.estado_sesion !== 'POR_COBRAR' && <button className="danger-action" type="button" onClick={() => onAction('cancel')}>Cancelar apertura</button>}
         {['ACTIVA', 'AGOTADA'].includes(visibleState) && <button type="button" onClick={onOrder}>Agregar bebida</button>}
-        <button className="charge-action" type="button" onClick={onCharge}>Ir a cobrar</button>
+        <button className="charge-action" type="button" onClick={onCharge}>{session.estado_sesion === 'POR_COBRAR' ? 'Ir a cobrar' : 'Detener e ir a cobrar'}</button>
       </div>
     </article>
   );

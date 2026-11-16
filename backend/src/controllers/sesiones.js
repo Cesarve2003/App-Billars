@@ -29,7 +29,7 @@ export function createSessionController({ pool }) {
       actor: req.actor, sessionId: req.params.sessionId, playerId: req.params.playerId,
     }) }),
     stop: async (req, res) => res.json({ sesion: await stopSession(pool, {
-      actor: req.actor, sessionId: req.params.sessionId, reason: req.validatedBody.motivo,
+      actor: req.actor, sessionId: req.params.sessionId,
     }) }),
     cancel: async (req, res) => res.json({ sesion: await cancelSession(pool, {
       actor: req.actor, sessionId: req.params.sessionId, reason: req.validatedBody.motivo,

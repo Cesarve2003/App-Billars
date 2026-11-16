@@ -131,6 +131,32 @@ describe('TablesPage', () => {
     expect(onCharge).toHaveBeenCalledWith('session-charge');
   });
 
+  it('detiene el tiempo antes de abrir el cobro de una mesa activa', async () => {
+    const onCharge = vi.fn();
+    const session = {
+      sesion_id: 'session-live-charge', mesa_id: 'table-live-charge', estado_sesion: 'ACTIVA',
+      estado_mesa: 'OCUPADA', modalidad: 'LIBRE', segundos_facturables: 90,
+      tiempo_saldo_centavos: 15, consumos: [],
+      jugadores: [{ id: 'player-live', alias: 'Cliente', salida_en: null }],
+    };
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      if (url.endsWith('/mesas/estado')) return response({ mesas: [{
+        id: 'table-live-charge', numero: 5, activo: true, estado: 'OCUPADA', sesion: session,
+      }] });
+      if (url.endsWith('/sesiones/session-live-charge/detener') && options.method === 'POST') {
+        return response({ sesion: { ...session, estado_sesion: 'POR_COBRAR' } });
+      }
+      throw new Error(`URL inesperada: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(<TablesPage token="jwt-cajero" onCharge={onCharge} />);
+    await user.click(await screen.findByRole('button', { name: 'Detener e ir a cobrar' }));
+    expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/detener'))).toBe(true);
+    expect(onCharge).toHaveBeenCalledWith('session-live-charge');
+    expect(screen.queryByRole('heading', { name: 'Detener tiempo' })).not.toBeInTheDocument();
+  });
+
   it('agrega una bebida a la mesa y descuenta su stock', async () => {
     const session = {
       sesion_id: 'session-order', mesa_id: 'table-order', estado_sesion: 'ACTIVA',

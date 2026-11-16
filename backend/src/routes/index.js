@@ -100,8 +100,7 @@ export function createApiRouter(dependencies) {
     validateBody(addPlayerSchema), sessions.addPlayer);
   router.delete('/sesiones/:sessionId/jugadores/:playerId',
     validateParams(playerParamsSchema), sessions.removePlayer);
-  router.post('/sesiones/:sessionId/detener', validateParams(sessionOperationParamsSchema),
-    validateBody(reasonSchema), sessions.stop);
+  router.post('/sesiones/:sessionId/detener', validateParams(sessionOperationParamsSchema), sessions.stop);
   router.post('/sesiones/:sessionId/cancelar', validateParams(sessionOperationParamsSchema),
     validateBody(reasonSchema), sessions.cancel);
   router.get('/sesiones/:sessionId/cuenta', validateParams(sessionParamsSchema), accounts.get);

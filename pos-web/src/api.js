@@ -162,8 +162,8 @@ export async function changeTableSessionModality(token, sessionId, input) {
   return sessionAction(token, sessionId, 'cambiar-modalidad', input);
 }
 
-export async function stopTableSession(token, sessionId, motivo) {
-  return sessionAction(token, sessionId, 'detener', { motivo });
+export async function stopTableSession(token, sessionId) {
+  return sessionAction(token, sessionId, 'detener');
 }
 
 export async function cancelTableSession(token, sessionId, motivo) {
