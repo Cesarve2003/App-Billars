@@ -22,6 +22,7 @@ export default function TablesPage({ token }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [message, setMessage] = useState('');
+  const [clockNow, setClockNow] = useState(() => Date.now());
 
   async function load() {
     if (!token) { setLoading(false); return; }
@@ -37,6 +38,10 @@ export default function TablesPage({ token }) {
   }
 
   useEffect(() => { load(); }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, []);
 
   async function perform(action, success) {
     setError(null); setMessage('');
@@ -60,6 +65,7 @@ export default function TablesPage({ token }) {
     }), `Mesa ${opening.numero} iniciada.`);
     if (session) {
       replaceSession(session); setOpening(null);
+      setPlayerTableId(session.mesa_id);
       setOpenForm({ modalidad: 'LIBRE', minutos: '60', jugadores: '' });
     }
   }
@@ -98,6 +104,10 @@ export default function TablesPage({ token }) {
 
   if (!token) return <div className="card empty-state"><h2>Control de mesas</h2><p>Ingrese un token de personal para cargar la operación real.</p></div>;
 
+  const operableTables = tables.filter((table) => table.sesion && table.sesion.estado_sesion !== 'POR_COBRAR');
+  const hasProgrammed = operableTables.some((table) => table.sesion.modalidad === 'PROGRAMADA');
+  const hasFree = operableTables.some((table) => table.sesion.modalidad === 'LIBRE');
+
   return (
     <div className="tables-page">
       <div className="tables-toolbar">
@@ -108,7 +118,7 @@ export default function TablesPage({ token }) {
       {message && <div className="alert alert-success page-alert" role="status">{message}</div>}
       <div className="tables-board">
         {tables.map((table) => <TableCard key={table.id} table={table} onOpen={() => setOpening(table)}
-          onAction={(type) => action(table, type)} onRemovePlayer={(id) => removePlayer(table, id)} />)}
+          now={clockNow} onAction={(type) => action(table, type)} onRemovePlayer={(id) => removePlayer(table, id)} />)}
         {!tables.length && !loading && <div className="card empty-state">Cree y active mesas desde Configuración.</div>}
       </div>
 
@@ -124,14 +134,15 @@ export default function TablesPage({ token }) {
         </form>
       )}
 
-      {tables.some((table) => table.sesion) && (
+      {operableTables.length > 0 && (
         <section className="card operation-panel compact-operations">
-          <div className="section-heading"><div><span className="eyebrow">Acciones auditadas</span><h2>Parámetros de operación</h2></div></div>
+          <div className="section-heading"><div><span className="eyebrow">Acciones auditadas</span><h2>Opciones para mesas activas</h2></div></div>
+          <p className="operation-help">Estos valores se aplican al pulsar Pausar, Extender, cambiar modalidad o Cancelar en una tarjeta de mesa. El motivo queda guardado en auditoría.</p>
           <div className="form-grid">
-            <label className="wide">Motivo<input value={reason} onChange={(event) => setReason(event.target.value)} /></label>
-            <label>Extensión (minutos)<input type="number" min="1" value={extension} onChange={(event) => setExtension(event.target.value)} /></label>
-            <label>Nuevo programado (minutos)<input type="number" min="1" max="1440" value={programmedMinutes} onChange={(event) => setProgrammedMinutes(event.target.value)} /></label>
-            <label>Mesa para jugador<select value={playerTableId} onChange={(event) => setPlayerTableId(event.target.value)}>{tables.filter((table) => table.sesion && table.sesion.estado_sesion !== 'POR_COBRAR').map((table) => <option key={table.id} value={table.id}>Mesa {table.numero}</option>)}</select></label>
+            <label className="wide">Motivo de la acción<input value={reason} minLength="3" onChange={(event) => setReason(event.target.value)} /><small>Se usa en las acciones realizadas desde cada tarjeta.</small></label>
+            {hasProgrammed && <label>Minutos para extender<input type="number" min="1" value={extension} onChange={(event) => setExtension(event.target.value)} /></label>}
+            {hasFree && <label>Duración al cambiar a programado<input type="number" min="1" max="1440" value={programmedMinutes} onChange={(event) => setProgrammedMinutes(event.target.value)} /></label>}
+            <label>Mesa para agregar jugador<select value={playerTableId} onChange={(event) => setPlayerTableId(event.target.value)}>{operableTables.map((table) => <option key={table.id} value={table.id}>Mesa {table.numero}</option>)}</select></label>
             <label>Nuevo jugador<input value={newPlayer} onChange={(event) => setNewPlayer(event.target.value)} /><button className="compact-button nested-button" type="button" disabled={!newPlayer.trim() || !playerTableId} onClick={() => addPlayer(tables.find((table) => table.id === playerTableId))}>Agregar jugador</button></label>
           </div>
         </section>
@@ -140,7 +151,7 @@ export default function TablesPage({ token }) {
   );
 }
 
-function TableCard({ table, onOpen, onAction, onRemovePlayer }) {
+function TableCard({ table, now, onOpen, onAction, onRemovePlayer }) {
   const session = table.sesion;
   if (!session) return (
     <article className="card billiard-table available-table">
@@ -150,11 +161,13 @@ function TableCard({ table, onOpen, onAction, onRemovePlayer }) {
     </article>
   );
   const activePlayers = session.jugadores.filter((player) => !player.salida_en);
+  const seconds = displayedSessionSeconds(session, now);
+  const visibleState = displayedSessionState(session, seconds);
   return (
-    <article className={`card billiard-table session-${session.estado_sesion.toLowerCase()}`}>
-      <div className="table-card-head"><div className="table-number">{table.numero}</div><span className="status status-live">{session.estado_sesion}</span></div>
+    <article className={`card billiard-table session-${visibleState.toLowerCase()}`}>
+      <div className="table-card-head"><div className="table-number">{table.numero}</div><span className="status status-live">{visibleState}</span></div>
       <h2>{table.nombre || `Mesa ${table.numero}`}</h2>
-      <div className="clock-display">{formatDuration(session.modalidad === 'PROGRAMADA' ? session.segundos_restantes : session.segundos_facturables)}</div>
+      <div className="clock-display">{formatDuration(seconds)}</div>
       <div className="table-metrics"><span>{session.modalidad}</span><strong>{formatMoney(session.tiempo_saldo_centavos)}</strong></div>
       <div className="player-list">{activePlayers.map((player) => <span key={player.id}>{player.alias}{activePlayers.length > 1 && <button type="button" aria-label={`Retirar a ${player.alias}`} onClick={() => onRemovePlayer(player.id)}>×</button>}</span>)}</div>
       <div className="table-actions">
@@ -166,4 +179,18 @@ function TableCard({ table, onOpen, onAction, onRemovePlayer }) {
       </div>
     </article>
   );
+}
+
+export function displayedSessionSeconds(session, now = Date.now()) {
+  const base = session.modalidad === 'PROGRAMADA'
+    ? Number(session.segundos_restantes ?? 0) : Number(session.segundos_facturables ?? 0);
+  if (session.estado_sesion !== 'ACTIVA') return Math.max(0, base);
+  const serverTime = Date.parse(session.hora_servidor);
+  const delta = Number.isFinite(serverTime) ? Math.max(0, Math.floor((now - serverTime) / 1000)) : 0;
+  return session.modalidad === 'PROGRAMADA' ? Math.max(0, base - delta) : Math.max(0, base + delta);
+}
+
+function displayedSessionState(session, displayedSeconds) {
+  return session.modalidad === 'PROGRAMADA' && session.estado_sesion === 'ACTIVA' && displayedSeconds === 0
+    ? 'AGOTADA' : session.estado_sesion;
 }

@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import TablesPage from '../components/TablesPage.jsx';
+import TablesPage, { displayedSessionSeconds } from '../components/TablesPage.jsx';
 
 function response(body, status = 200) {
   return {
@@ -46,6 +46,20 @@ describe('TablesPage', () => {
       modalidad: 'PROGRAMADA', duracion_programada_segundos: 3600,
       jugadores: [{ alias: 'Ana' }],
     });
+  });
+
+  it('hace avanzar el tiempo libre y descender el programado entre lecturas del servidor', () => {
+    const serverTime = '2026-11-16T12:00:00.000Z';
+    const fiveSecondsLater = Date.parse(serverTime) + 5000;
+    expect(displayedSessionSeconds({
+      modalidad: 'LIBRE', estado_sesion: 'ACTIVA', segundos_facturables: 30, hora_servidor: serverTime,
+    }, fiveSecondsLater)).toBe(35);
+    expect(displayedSessionSeconds({
+      modalidad: 'PROGRAMADA', estado_sesion: 'ACTIVA', segundos_restantes: 4, hora_servidor: serverTime,
+    }, fiveSecondsLater)).toBe(0);
+    expect(displayedSessionSeconds({
+      modalidad: 'LIBRE', estado_sesion: 'PAUSADA', segundos_facturables: 30, hora_servidor: serverTime,
+    }, fiveSecondsLater)).toBe(30);
   });
 
   it('cambia modalidad y retira una apertura cancelada del tablero', async () => {

@@ -28,7 +28,7 @@ export const createProductSchema = z.object({
   nombre: z.string().trim().min(1).max(120),
   categoria_id: z.uuid().nullable().optional(),
   precio_centavos: z.number().int().min(1).max(100000000),
-  costo_unitario_centavos: z.number().int().min(0).max(100000000),
+  costo_unitario_centavos: z.number().int().min(0).max(100000000).default(0),
   stock_minimo: z.number().int().min(0).max(1000000).default(0),
 }).strict();
 

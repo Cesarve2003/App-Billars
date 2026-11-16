@@ -188,7 +188,7 @@ test('ADMIN configura catálogo y registra una entrada Kardex atómica', async (
     .set('Authorization', `Bearer ${token()}`)
     .send({
       nombre: 'Cola', categoria_id: category.body.categoria.id,
-      precio_centavos: 175, costo_unitario_centavos: 90, stock_minimo: 4,
+      precio_centavos: 175, stock_minimo: 4,
     }).expect(201);
   assert.equal(product.body.producto.stock, 0);
 
@@ -208,7 +208,7 @@ test('ADMIN configura catálogo y registra una entrada Kardex atómica', async (
 
   const saved = await context.db.query('SELECT stock,costo_unitario_centavos FROM productos WHERE id=$1',
     [product.body.producto.id]);
-  assert.deepEqual(saved.rows[0], { stock: 12, costo_unitario_centavos: 90 });
+  assert.deepEqual(saved.rows[0], { stock: 12, costo_unitario_centavos: 0 });
   const kardex = await request(context.app).get(`/api/inventario/productos/${product.body.producto.id}/kardex`)
     .set('Authorization', `Bearer ${token()}`).expect(200);
   assert.equal(kardex.body.movimientos[0].proveedor, 'Distribuidora Central');

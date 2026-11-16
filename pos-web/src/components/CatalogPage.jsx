@@ -21,7 +21,7 @@ export default function CatalogPage({ token }) {
   const [products, setProducts] = useState([]);
   const [categoryName, setCategoryName] = useState('');
   const [supplier, setSupplier] = useState({ nombre: '', contacto: '' });
-  const [product, setProduct] = useState({ nombre: '', categoria_id: '', precio: '', costo: '', stock_minimo: '0' });
+  const [product, setProduct] = useState({ nombre: '', categoria_id: '', precio: '', stock_minimo: '0' });
   const [entry, setEntry] = useState({ producto_id: '', proveedor_id: '', cantidad: '', costo: '', observaciones: '' });
   const [adjustment, setAdjustment] = useState({ producto_id: '', nuevo_stock: '', observaciones: '' });
   const [loading, setLoading] = useState(true);
@@ -82,13 +82,13 @@ export default function CatalogPage({ token }) {
     event.preventDefault();
     const created = await perform(() => createCatalogProduct(token, {
       nombre: product.nombre.trim(), categoria_id: product.categoria_id || null,
-      precio_centavos: moneyToCents(product.precio), costo_unitario_centavos: moneyToCents(product.costo),
+      precio_centavos: moneyToCents(product.precio),
       stock_minimo: Number.parseInt(product.stock_minimo, 10) || 0,
     }), 'Producto creado con stock inicial cero.');
     if (created) {
       const category = categories.find((item) => item.id === created.categoria_id);
       setProducts((current) => [...current, { ...created, categoria: category?.nombre ?? null, stock_bajo: true }]);
-      setProduct({ nombre: '', categoria_id: '', precio: '', costo: '', stock_minimo: '0' });
+      setProduct({ nombre: '', categoria_id: '', precio: '', stock_minimo: '0' });
     }
   }
 
@@ -148,7 +148,6 @@ export default function CatalogPage({ token }) {
           <label>Nombre<input value={product.nombre} onChange={(event) => setProduct((current) => ({ ...current, nombre: event.target.value }))} required /></label>
           <label>Categoría<select value={product.categoria_id} onChange={(event) => setProduct((current) => ({ ...current, categoria_id: event.target.value }))}><option value="">Sin categoría</option>{categories.filter((item) => item.activo).map((item) => <option key={item.id} value={item.id}>{item.nombre}</option>)}</select></label>
           <label>Precio de venta<input type="number" min="0.01" step="0.01" value={product.precio} onChange={(event) => setProduct((current) => ({ ...current, precio: event.target.value }))} required /></label>
-          <label>Costo referencia<input type="number" min="0" step="0.01" value={product.costo} onChange={(event) => setProduct((current) => ({ ...current, costo: event.target.value }))} required /></label>
           <label>Stock mínimo<input type="number" min="0" value={product.stock_minimo} onChange={(event) => setProduct((current) => ({ ...current, stock_minimo: event.target.value }))} required /></label>
           <button className="primary-button">Crear producto</button>
         </div>
@@ -190,17 +189,16 @@ export default function CatalogPage({ token }) {
 function ProductRow({ product, onSave }) {
   const [form, setForm] = useState({
     precio: (product.precio_centavos / 100).toFixed(2),
-    costo: (product.costo_unitario_centavos / 100).toFixed(2), stock_minimo: String(product.stock_minimo),
+    stock_minimo: String(product.stock_minimo),
   });
   return (
     <article className="product-row">
       <div className="product-identity"><strong>{product.nombre}</strong><small>{product.categoria || 'Sin categoría'}</small></div>
       <div className={product.stock_bajo ? 'stock-low' : 'stock-ok'}><strong>{product.stock}</strong><small>Stock / mín. {product.stock_minimo}</small></div>
       <label>Precio<input aria-label={`Precio de ${product.nombre}`} type="number" min="0.01" step="0.01" value={form.precio} onChange={(event) => setForm((current) => ({ ...current, precio: event.target.value }))} /></label>
-      <label>Costo<input aria-label={`Costo de ${product.nombre}`} type="number" min="0" step="0.01" value={form.costo} onChange={(event) => setForm((current) => ({ ...current, costo: event.target.value }))} /></label>
       <label>Mínimo<input aria-label={`Stock mínimo de ${product.nombre}`} type="number" min="0" value={form.stock_minimo} onChange={(event) => setForm((current) => ({ ...current, stock_minimo: event.target.value }))} /></label>
       <button className="compact-button" type="button" onClick={() => onSave(product.id, {
-        precio_centavos: moneyToCents(form.precio), costo_unitario_centavos: moneyToCents(form.costo),
+        precio_centavos: moneyToCents(form.precio),
         stock_minimo: Number.parseInt(form.stock_minimo, 10) || 0,
       })}>Guardar</button>
       <button className="compact-button" type="button" onClick={() => onSave(product.id, { activo: !product.activo })}>{product.activo ? 'Desactivar' : 'Activar'}</button>

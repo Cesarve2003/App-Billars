@@ -39,6 +39,8 @@ describe('CatalogPage', () => {
     const water = await screen.findByText('Agua', { selector: 'strong' });
     const productArticle = water.closest('article');
     expect(within(productArticle).getByText('2')).toBeInTheDocument();
+    expect(within(productArticle).queryByLabelText('Costo de Agua')).not.toBeInTheDocument();
+    expect(screen.queryByText('Costo referencia')).not.toBeInTheDocument();
     const entryForm = screen.getByRole('heading', { name: 'Registrar entrada' }).closest('form');
     await user.selectOptions(within(entryForm).getByLabelText('Producto de entrada'), product.id);
     await user.selectOptions(within(entryForm).getByLabelText('Proveedor de entrada'), supplier.id);
