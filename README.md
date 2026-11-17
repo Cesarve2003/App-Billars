@@ -10,6 +10,8 @@ Implementado y probado actualmente:
 
 - Base Git local en rama `main`.
 - API Express con aislamiento por establecimiento y roles ADMIN/CAJERO.
+- Login POS con correo/contraseña, access token corto, refresh `HttpOnly`, rotación, logout y cambio obligatorio de claves temporales.
+- Gestión de cajeros por ADMIN: creación, activación/desactivación y restablecimiento de contraseña con revocación de sesiones.
 - Configuración del establecimiento y tarifa editable solo por ADMIN, con auditoría.
 - Configuración de mesas: creación, activación y mantenimiento con protección de mesas ocupadas.
 - Catálogo configurable: categorías, proveedores, productos, precios, costos y stock mínimo.
@@ -65,13 +67,14 @@ Copy-Item backend/.env.example backend/.env
 docker compose up -d
 npm run db:migrate
 npm run db:seed
+npm run setup:admin --workspace backend
 npm run dev:api
 npm run dev:pos
 ```
 
 La contraseña de `backend/.env` dentro de `DATABASE_URL` debe coincidir con `POSTGRES_PASSWORD` de `.env`.
 
-El bootstrap local crea únicamente el establecimiento `App Billars` y un ADMIN técnico. Las mesas, productos y transacciones se crean desde el POS; no se insertan datos demo.
+El bootstrap local crea únicamente el establecimiento `App Billars` y un ADMIN técnico. `setup:admin` asigna el correo y genera una contraseña temporal que debe cambiarse en el primer acceso. Las mesas, productos y transacciones se crean desde el POS; no se insertan datos demo.
 
 No utilizar secretos de ejemplo. `JWT_SECRET` debe ser aleatorio y tener al menos 32 caracteres. Las credenciales y códigos QR reales no se guardan en el repositorio.
 

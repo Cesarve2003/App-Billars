@@ -8,6 +8,7 @@
     "db:migrate": "node scripts/migrate.js",
     "db:seed": "node scripts/seed.js",
     "dev:token": "node scripts/dev-token.js",
+    "setup:admin": "node scripts/setup-admin.js",
     "test": "node --test --test-concurrency=1 test/*.test.js"
   },
   "dependencies": {

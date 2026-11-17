@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, apiConfig, getAccount } from './api.js';
+import { ApiError, getAccount, logoutStaff, refreshStaffSession } from './api.js';
 import { formatMoney } from './payment.js';
 import AccountView from './components/AccountView.jsx';
 import PaymentForm from './components/PaymentForm.jsx';
@@ -8,11 +8,12 @@ import CatalogPage from './components/CatalogPage.jsx';
 import TablesPage from './components/TablesPage.jsx';
 import CashPage from './components/CashPage.jsx';
 import HistoryPage from './components/HistoryPage.jsx';
-
-const TOKEN_KEY = 'app-billars-pos-token';
+import LoginPage from './components/LoginPage.jsx';
+import ChangePasswordPage from './components/ChangePasswordPage.jsx';
+import StaffPage from './components/StaffPage.jsx';
 
 export default function App() {
-  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) ?? '');
+  const [auth, setAuth] = useState({ loading: true, token: '', user: null });
   const [sessionInput, setSessionInput] = useState('');
   const [activeSessionId, setActiveSessionId] = useState('');
   const [account, setAccount] = useState(null);
@@ -23,20 +24,44 @@ export default function App() {
   const abortRef = useRef(null);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => {
+    refreshStaffSession().then(applyAuthentication)
+      .catch(() => setAuth({ loading: false, token: '', user: null }));
+  }, []);
+  useEffect(() => {
+    if (!auth.token) return undefined;
+    const payload = parseJwt(auth.token);
+    const delay = Math.max(5000, (payload.exp * 1000) - Date.now() - 60000);
+    const timer = setTimeout(() => refreshStaffSession().then(applyAuthentication).catch(handleExpired), delay);
+    return () => clearTimeout(timer);
+  }, [auth.token]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function applyAuthentication(result) {
+    setAuth({ loading: false, token: result.access_token, user: result.usuario });
+  }
+
+  function handleExpired() {
+    setAuth({ loading: false, token: '', user: null });
+  }
+
+  async function handleLogout() {
+    try { await logoutStaff(); } catch { /* La sesión local se cierra aunque la red falle. */ }
+    setAuth({ loading: false, token: '', user: null });
+    setAccount(null); setPaymentResult(null); setScreen('mesas');
+  }
 
   async function loadAccount(event, forcedId) {
     event?.preventDefault();
     const sessionId = (forcedId ?? sessionInput).trim();
-    if (!sessionId || !token.trim()) return;
+    if (!sessionId || !auth.token) return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    sessionStorage.setItem(TOKEN_KEY, token.trim());
     setLoading(true);
     setError(null);
     setPaymentResult(null);
     try {
-      const loaded = await getAccount(sessionId, token.trim(), controller.signal);
+      const loaded = await getAccount(sessionId, auth.token, controller.signal);
       setAccount(loaded);
       setActiveSessionId(sessionId);
       setSessionInput(sessionId);
@@ -63,6 +88,12 @@ export default function App() {
   const releasedByServer = paymentResult?.cuenta?.estado_mesa === 'DISPONIBLE'
     && paymentResult?.cuenta?.estado_sesion === 'FINALIZADA';
 
+  if (auth.loading) return <main className="login-shell"><div className="card empty-state">Restaurando sesión segura…</div></main>;
+  if (!auth.token) return <LoginPage onAuthenticated={applyAuthentication} />;
+  if (auth.user.requiere_cambio_password) return <ChangePasswordPage token={auth.token} user={auth.user}
+    onChanged={applyAuthentication} onLogout={handleLogout} />;
+
+  const token = auth.token;
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -76,30 +107,24 @@ export default function App() {
           <button className={screen === 'caja' ? 'active' : ''} type="button" onClick={() => setScreen('caja')}>Caja</button>
           <button className={screen === 'catalogo' ? 'active' : ''} type="button" onClick={() => setScreen('catalogo')}>Catálogo</button>
           <button className={screen === 'historiales' ? 'active' : ''} type="button" onClick={() => setScreen('historiales')}>Historiales</button>
+          {auth.user.rol === 'ADMIN' && <button className={screen === 'personal' ? 'active' : ''} type="button" onClick={() => setScreen('personal')}>Personal</button>}
           <button className={screen === 'configuracion' ? 'active' : ''} type="button" onClick={() => setScreen('configuracion')}>Configuración</button>
         </nav>
-        <span className="api-indicator">API: {apiConfig.baseUrl || 'proxy local'}</span>
+        <div className="active-user"><span><strong>{auth.user.nombre}</strong><small>{auth.user.rol} · {auth.user.establecimiento}</small></span><button className="compact-button" type="button" onClick={handleLogout}>Salir</button></div>
       </header>
 
       <main id="main">
         <section className="hero">
-          <span className="eyebrow">{screen === 'cobros' ? 'Cobro seguro' : screen === 'caja' ? 'Turno y arqueo' : screen === 'catalogo' ? 'Stock y Kardex' : screen === 'historiales' ? 'Trazabilidad completa' : screen === 'mesas' ? 'Operación en vivo' : 'Control del establecimiento'}</span>
-          <h1>{screen === 'cobros' ? 'Cobro y validación de transferencias' : screen === 'caja' ? 'Caja del personal' : screen === 'catalogo' ? 'Catálogo e inventario' : screen === 'historiales' ? 'Historiales del establecimiento' : screen === 'mesas' ? 'Mesas y cronómetros' : 'Configuración administrativa'}</h1>
-          <p>{screen === 'cobros' ? 'Revise la cuenta y seleccione los conceptos del cobro.' : screen === 'caja' ? 'Abra su turno antes de cobrar y registre retiros, egresos y arqueo.' : screen === 'catalogo' ? 'Configure productos, proveedores, precios y existencias del local.' : screen === 'historiales' ? 'Consulte sesiones, cobros, comandas, inventario, caja y acciones del personal.' : screen === 'mesas' ? 'Controle sesiones libres o programadas, jugadores, pausas y extensiones.' : 'Administre los datos, la tarifa vigente y las mesas sin editar código.'}</p>
-        </section>
-
-        <section className="access-bar card">
-          <label htmlFor="token">Token de acceso</label>
-          <input id="token" type="password" autoComplete="off" placeholder="JWT del personal" value={token} onChange={(event) => setToken(event.target.value)} required />
-          <button className="secondary-button" type="button" onClick={() => sessionStorage.setItem(TOKEN_KEY, token.trim())} disabled={!token.trim()}>Usar sesión</button>
-          <small>Acceso temporal de desarrollo; será reemplazado por el inicio de sesión.</small>
+          <span className="eyebrow">{screen === 'cobros' ? 'Cobro seguro' : screen === 'caja' ? 'Turno y arqueo' : screen === 'catalogo' ? 'Stock y Kardex' : screen === 'historiales' ? 'Trazabilidad completa' : screen === 'personal' ? 'Accesos del equipo' : screen === 'mesas' ? 'Operación en vivo' : 'Control del establecimiento'}</span>
+          <h1>{screen === 'cobros' ? 'Cobro y validación de transferencias' : screen === 'caja' ? 'Caja del personal' : screen === 'catalogo' ? 'Catálogo e inventario' : screen === 'historiales' ? 'Historiales del establecimiento' : screen === 'personal' ? 'Personal y credenciales' : screen === 'mesas' ? 'Mesas y cronómetros' : 'Configuración administrativa'}</h1>
+          <p>{screen === 'cobros' ? 'Revise la cuenta y seleccione los conceptos del cobro.' : screen === 'caja' ? 'Abra su turno antes de cobrar y registre retiros, egresos y arqueo.' : screen === 'catalogo' ? 'Configure productos, proveedores, precios y existencias del local.' : screen === 'historiales' ? 'Consulte sesiones, cobros, comandas, inventario, caja y acciones del personal.' : screen === 'personal' ? 'Cree cajeros, controle su acceso y restablezca credenciales temporales.' : screen === 'mesas' ? 'Controle sesiones libres o programadas, jugadores, pausas y extensiones.' : 'Administre los datos, la tarifa vigente y las mesas sin editar código.'}</p>
         </section>
 
         {screen === 'cobros' ? <>
         <form className="session-loader card" onSubmit={loadAccount}>
           <div className="loader-grid">
             <input aria-label="ID de sesión" type="text" autoComplete="off" placeholder="UUID de la sesión" value={sessionInput} onChange={(event) => setSessionInput(event.target.value)} required />
-            <button className="secondary-button" type="submit" disabled={loading || !token.trim() || !sessionInput.trim()}>{loading ? 'Cargando…' : 'Cargar cuenta'}</button>
+             <button className="secondary-button" type="submit" disabled={loading || !sessionInput.trim()}>{loading ? 'Cargando…' : 'Cargar cuenta'}</button>
           </div>
         </form>
 
@@ -122,7 +147,7 @@ export default function App() {
             {account.estado_sesion !== 'FINALIZADA' ? (
               <PaymentForm
                 account={account}
-                token={token.trim()}
+                token={token}
                 sessionId={activeSessionId}
                 onPaid={handlePaid}
                 onAccountUpdated={setAccount}
@@ -131,8 +156,16 @@ export default function App() {
             ) : <div className="card closed-card"><h2>Sesión finalizada</h2><p>El servidor no permite registrar más cobros en esta sesión.</p></div>}
           </div>
         )}
-        </> : screen === 'mesas' ? <TablesPage token={token.trim()} onCharge={openSessionCharge} /> : screen === 'caja' ? <CashPage token={token.trim()} /> : screen === 'catalogo' ? <CatalogPage token={token.trim()} /> : screen === 'historiales' ? <HistoryPage token={token.trim()} /> : <ConfigurationPage token={token.trim()} />}
+        </> : screen === 'mesas' ? <TablesPage token={token} onCharge={openSessionCharge} /> : screen === 'caja' ? <CashPage token={token} /> : screen === 'catalogo' ? <CatalogPage token={token} /> : screen === 'historiales' ? <HistoryPage token={token} /> : screen === 'personal' ? <StaffPage token={token} /> : <ConfigurationPage token={token} />}
       </main>
     </div>
   );
+}
+
+function parseJwt(token) {
+  try {
+    const value = token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/');
+    return JSON.parse(atob(value.padEnd(Math.ceil(value.length / 4) * 4, '=')));
+  }
+  catch { return { exp: Math.floor(Date.now() / 1000) + 60 }; }
 }

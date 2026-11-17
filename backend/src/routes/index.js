@@ -8,8 +8,10 @@ import { createCatalogController } from '../controllers/catalogo.js';
 import { createSessionController } from '../controllers/sesiones.js';
 import { createCashController } from '../controllers/caja.js';
 import { createHistoryController } from '../controllers/historial.js';
+import { createAuthController } from '../controllers/auth.js';
+import { createStaffController } from '../controllers/personal.js';
 import { AppError } from '../errors.js';
-import { authenticate, requireRoles } from '../middleware/auth.js';
+import { authenticate, requireRoles, requireUpdatedPassword } from '../middleware/auth.js';
 import { validateBody, validateParams, validateQuery } from '../middleware/validate.js';
 import {
   cancelConsumptionSchema, consumptionParamsSchema, consumptionSchema, paymentParamsSchema, sessionParamsSchema,
@@ -31,6 +33,10 @@ import { cashMovementSchema, closeShiftSchema, openShiftSchema, shiftParamsSchem
 import {
   historyQuerySchema, personalHistoryParamsSchema, staffHistoryParamsSchema,
 } from '../validators/historial.js';
+import {
+  changePasswordSchema, createCashierSchema, loginSchema, resetStaffPasswordSchema,
+  staffParamsSchema, updateStaffSchema,
+} from '../validators/auth.js';
 
 export function createApiRouter(dependencies) {
   const router = Router();
@@ -42,6 +48,8 @@ export function createApiRouter(dependencies) {
   const sessions = createSessionController(dependencies);
   const cash = createCashController(dependencies);
   const history = createHistoryController(dependencies);
+  const auth = createAuthController(dependencies);
+  const staff = createStaffController(dependencies);
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: dependencies.maxReceiptBytes, files: 1, fields: 2, fieldSize: 128 * 1024 },
@@ -53,12 +61,24 @@ export function createApiRouter(dependencies) {
     },
   });
 
+  router.post('/auth/login', validateBody(loginSchema), auth.login);
+  router.post('/auth/refresh', auth.refresh);
+  router.post('/auth/logout', auth.logout);
   router.use(authenticate(dependencies.pool, dependencies.jwt));
+  router.get('/auth/me', auth.me);
+  router.post('/auth/cambiar-clave', validateBody(changePasswordSchema), auth.changePassword);
+  router.use(requireUpdatedPassword);
   router.get('/mi-historial/:tipo', requireRoles('CLIENTE'),
     validateParams(personalHistoryParamsSchema), validateQuery(historyQuerySchema), history.personal);
   router.use(requireRoles('ADMIN', 'CAJERO'));
   router.get('/historial/:tipo', validateParams(staffHistoryParamsSchema),
     validateQuery(historyQuerySchema), history.staff);
+  router.get('/personal', requireRoles('ADMIN'), staff.list);
+  router.post('/personal', requireRoles('ADMIN'), validateBody(createCashierSchema), staff.create);
+  router.patch('/personal/:usuarioId', requireRoles('ADMIN'), validateParams(staffParamsSchema),
+    validateBody(updateStaffSchema), staff.update);
+  router.post('/personal/:usuarioId/restablecer-clave', requireRoles('ADMIN'),
+    validateParams(staffParamsSchema), validateBody(resetStaffPasswordSchema), staff.resetPassword);
   router.get('/configuracion/establecimiento', configuration.getEstablishment);
   router.patch('/configuracion/establecimiento', requireRoles('ADMIN'),
     validateBody(establishmentConfigurationSchema), configuration.patchEstablishment);

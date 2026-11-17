@@ -11,16 +11,27 @@ describe('App', () => {
   });
 
   it('carga una cuenta real mediante Authorization Bearer', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      headers: new Headers({ 'content-type': 'application/json' }),
-      json: async () => ({ cuenta: account }),
+    const fetchMock = vi.fn(async (url) => {
+      if (url.includes('/auth/refresh')) return {
+        ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ access_token: 'jwt-cajero', usuario: {
+          id: 'user-1', nombre: 'Cajero', correo: 'cajero@app.local', rol: 'CAJERO',
+          establecimiento: 'App Billars', requiere_cambio_password: false,
+        } }),
+      };
+      if (url.includes('/mesas/estado')) return {
+        ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ mesas: [] }),
+      };
+      return {
+        ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ cuenta: account }),
+      };
     });
     vi.stubGlobal('fetch', fetchMock);
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole('button', { name: 'Cobros' }));
-    await user.type(screen.getByLabelText('Token de acceso'), 'jwt-cajero');
+    await user.click(await screen.findByRole('button', { name: 'Cobros' }));
     await user.type(screen.getByLabelText('ID de sesión'), account.sesion_id);
     await user.click(screen.getByRole('button', { name: 'Cargar cuenta' }));
     expect(await screen.findByRole('heading', { name: 'Mesa 4' })).toBeInTheDocument();
@@ -30,19 +41,18 @@ describe('App', () => {
   });
 
   it('muestra el tratamiento específico de un 401', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    const fetchMock = vi.fn().mockResolvedValue({
       ok: false,
       status: 401,
       headers: new Headers({ 'content-type': 'application/json' }),
-      json: async () => ({}),
-    }));
+      json: async () => ({ error: { code: 'CREDENCIALES_INVALIDAS', message: 'Correo o contraseña incorrectos.' } }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole('button', { name: 'Cobros' }));
-    await user.type(screen.getByLabelText('Token de acceso'), 'expirado');
-    await user.type(screen.getByLabelText('ID de sesión'), account.sesion_id);
-    await user.click(screen.getByRole('button', { name: 'Cargar cuenta' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Error 401');
-    expect(screen.getByRole('alert')).toHaveTextContent(/token no es válido/i);
+    await user.type(await screen.findByLabelText('Correo electrónico'), 'cajero@app.local');
+    await user.type(screen.getByLabelText('Contraseña'), 'incorrecta-2026');
+    await user.click(screen.getByRole('button', { name: 'Ingresar al POS' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/correo o contraseña incorrectos/i);
   });
 });

@@ -14,10 +14,11 @@ const dependencies = {
   storage: new LocalReceiptStorage(config.uploadDir),
   maxReceiptBytes: config.maxReceiptBytes,
   origin: config.origin,
+  production: config.production,
 };
 const app = createApp(dependencies);
 const server = createServer(app);
-const io = new Server(server, { cors: { origin: config.origin, methods: ['GET', 'POST'] } });
+const io = new Server(server, { cors: { origin: config.origin, methods: ['GET', 'POST'], credentials: true } });
 configureSockets(io, pool, jwtConfig);
 const stopDispatcher = startOutboxDispatcher(pool, io);
 

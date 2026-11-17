@@ -30,6 +30,9 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 22. Pantalla de historiales para ADMIN/CAJERO: sesiones, cobros, consumos, inventario, caja y auditoría, con fechas y paginación.
 23. Endpoint personal para CLIENTE, limitado en servidor a sesiones y cobros vinculados a su propio usuario.
 24. Transferencia inmediata con número de comprobante obligatorio/único, fotografía obligatoria y evento `pago:exitoso` dirigido a clientes vinculados.
+25. Autenticación POS real con correo/contraseña, refresh `HttpOnly` rotatorio, logout, renovación automática y cambio obligatorio de clave temporal.
+26. Gestión ADMIN de cajeros: crear, activar/desactivar y restablecer contraseña revocando sesiones anteriores.
+27. Identidad del cajero visible en la cabecera y eliminación del campo manual de JWT en el POS.
 
 ## Persistencia local
 
@@ -39,13 +42,14 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 - `004_anulaciones_consumo.sql` conserva anulaciones sin borrar consumos ni movimientos históricos.
 - `005_ajuste_importe_tiempo.sql` agrega el importe aplicado y sus metadatos de auditoría sin modificar segmentos ni tiempos existentes.
 - `006_numero_comprobante_transferencia.sql` agrega la referencia bancaria y su unicidad por establecimiento, conservando pagos históricos anteriores.
+- `007_autenticacion_personal.sql` agrega credenciales con hash y sesiones refresh revocables sin alterar registros operativos.
 - El bootstrap local crea solo `App Billars` y el ADMIN técnico. No crea mesas, productos, sesiones ni transacciones ficticias.
 - PostgreSQL local es la autoridad operativa prevista; la sincronización cloud se implementará posteriormente mediante outbox/inbox e idempotencia.
 
 ## Validación ejecutada
 
-- Backend: 16 pruebas integradas aprobadas, incluidos el ajuste manual y el aislamiento del historial de CLIENTE.
-- Frontend: 26 pruebas aprobadas en 10 archivos.
+- Backend: 17 pruebas integradas aprobadas, incluida la autenticación, rotación y administración de cajeros.
+- Frontend: 27 pruebas aprobadas en 11 archivos.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.
 - Flujo comprobado contra PostgreSQL real: crear mesa temporal, abrir sesión programada, pausar, reanudar, extender, agregar/retirar jugador y detener.
@@ -57,7 +61,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 
 ## Pendiente inmediato
 
-1. Autenticación real para sustituir el token manual de desarrollo.
+1. Autenticación de clientes con correo/contraseña y Google OAuth.
 2. Eventos Socket.io de cronómetro y actualización de mesa.
 3. Aplicación móvil Android y recepción visual de `pago:exitoso`.
 4. Notificaciones FCM.

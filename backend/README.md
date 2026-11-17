@@ -7,8 +7,8 @@ API para configuración, catálogo/Kardex, operación de mesas, cuenta, consumos
 Requiere Node.js 22.12 o posterior y PostgreSQL 17.
 
 1. Copie `.env.example` a `.env`, configure `JWT_SECRET` con al menos 32 caracteres y ajuste `DATABASE_URL`.
-2. Desde la raíz ejecute `npm install`, `npm run db:migrate`, `npm run db:seed` y `npm run dev:api`.
-3. Genere un token local con `npm run dev:token`.
+2. Desde la raíz ejecute `npm install`, `npm run db:migrate`, `npm run db:seed` y `npm run setup:admin --workspace backend`.
+3. Inicie con `npm run dev:api`; use en el POS el correo y la contraseña temporal mostrados por `setup:admin`.
 
 El bootstrap crea únicamente estos registros técnicos, sin mesas, productos ni transacciones demo:
 
@@ -16,6 +16,16 @@ El bootstrap crea únicamente estos registros técnicos, sin mesas, productos ni
 - administrador: `20000000-0000-4000-8000-000000000001`
 
 Las mesas y el catálogo se configuran desde el POS. No ejecute nuevamente `001_cobros.sql` sobre una base ya migrada; las evoluciones posteriores deben agregarse como migraciones `002_*`, `003_*`, etc.
+
+## Autenticación del personal
+
+- `POST /api/auth/login`: correo y contraseña; crea access token de 15 minutos y refresh token en cookie `HttpOnly`.
+- `POST /api/auth/refresh`: rota el refresh token y renueva la sesión.
+- `POST /api/auth/logout`: revoca el refresh token.
+- `POST /api/auth/cambiar-clave`: cambia la contraseña, revoca sesiones anteriores y entrega una sesión nueva.
+- `GET/POST/PATCH /api/personal`: gestión de cajeros exclusiva de ADMIN.
+
+Las contraseñas usan `scrypt` con sal aleatoria. Las cuentas creadas o restablecidas deben cambiar la clave temporal antes de operar. Desactivar una membresía bloquea inmediatamente las rutas aunque exista un access token sin expirar.
 
 ## API POS
 

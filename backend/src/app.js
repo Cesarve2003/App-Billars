@@ -9,7 +9,7 @@ export function createApp(dependencies) {
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
-  app.use(cors({ origin: dependencies.origin, credentials: false }));
+  app.use(cors({ origin: dependencies.origin, credentials: true }));
   app.use(express.json({ limit: '128kb' }));
   if (dependencies.rateLimit !== false) {
     app.use('/api', rateLimit({ windowMs: 60_000, limit: 180, standardHeaders: 'draft-8', legacyHeaders: false }));

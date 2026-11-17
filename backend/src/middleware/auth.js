@@ -21,14 +21,20 @@ export function authenticate(pool, jwtConfig) {
         && typeof claims.rol === 'string' && ROLES.has(claims.rol),
       401, 'TOKEN_INVALIDO', 'El token no contiene una identidad válida.');
       const { rows } = await pool.query(`
-        SELECT ue.rol
+        SELECT ue.rol,u.nombre,u.correo,u.requiere_cambio_password,e.nombre AS establecimiento
         FROM usuarios_establecimientos ue
         JOIN usuarios u ON u.id=ue.usuario_id
+        JOIN establecimientos e ON e.id=ue.establecimiento_id
         WHERE ue.usuario_id=$1 AND ue.establecimiento_id=$2 AND ue.rol=$3
           AND ue.activo=TRUE AND u.activo=TRUE
       `, [claims.sub, claims.establecimiento_id, claims.rol]);
       assert(rows[0], 403, 'ACCESO_REVOCADO', 'El acceso al establecimiento no está activo.');
-      req.actor = { userId: claims.sub, tenantId: claims.establecimiento_id, role: rows[0].rol };
+      req.actor = {
+        userId: claims.sub, tenantId: claims.establecimiento_id, role: rows[0].rol,
+        nombre: rows[0].nombre, correo: rows[0].correo,
+        establecimiento: rows[0].establecimiento,
+        requiere_cambio_password: rows[0].requiere_cambio_password,
+      };
       next();
     } catch (error) {
       if (error instanceof AppError) return next(error);
@@ -44,4 +50,12 @@ export function requireRoles(...roles) {
     }
     return next();
   };
+}
+
+export function requireUpdatedPassword(req, _res, next) {
+  if (req.actor?.requiere_cambio_password) {
+    return next(new AppError(403, 'CAMBIO_PASSWORD_REQUERIDO',
+      'Debe cambiar la contraseña temporal antes de operar el sistema.'));
+  }
+  return next();
 }

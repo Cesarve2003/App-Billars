@@ -14,6 +14,7 @@ import {
   removePlayer, resumeSession, stopSession,
 } from '../src/services/sesiones.js';
 import { dispatchOutboxOnce } from '../src/sockets/outbox.js';
+import { hashPassword } from '../src/services/passwords.js';
 
 const ids = {
   tenant: '10000000-0000-4000-8000-000000000001',
@@ -38,6 +39,7 @@ const migrationPaths = [
   '001_cobros.sql', '002_segmentos_sesion.sql', '003_turnos_caja.sql', '004_anulaciones_consumo.sql',
   '005_ajuste_importe_tiempo.sql',
   '006_numero_comprobante_transferencia.sql',
+  '007_autenticacion_personal.sql',
 ].map((name) =>
   join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'db', 'migrations', name));
 
@@ -124,6 +126,63 @@ test('calcula segundos exactos con redondeo monetario half-up', () => {
   assert.equal(timeCost(17, 100), 0);
   assert.equal(timeCost(18, 100), 1);
   assert.equal(timeCost(3600, 600), 600);
+});
+
+test('autentica, renueva y permite al ADMIN gestionar cuentas de cajero', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await context.db.query(`UPDATE usuarios SET correo='admin@appbillars.local',password_hash=$1,
+    requiere_cambio_password=FALSE WHERE id=$2`, [await hashPassword('Admin-Seguro-2026!'), ids.admin]);
+  const agent = request.agent(context.app);
+  const logged = await agent.post('/api/auth/login').send({
+    correo: 'admin@appbillars.local', password: 'Admin-Seguro-2026!',
+  }).expect(200);
+  assert.equal(logged.body.usuario.rol, 'ADMIN');
+  assert.ok(logged.body.access_token);
+  assert.match(logged.headers['set-cookie'][0], /HttpOnly/);
+  await request(context.app).get('/api/auth/me')
+    .set('Authorization', `Bearer ${logged.body.access_token}`).expect(200)
+    .expect(({ body }) => assert.equal(body.usuario.nombre, 'Admin'));
+  const refreshed = await agent.post('/api/auth/refresh').expect(200);
+  assert.ok(refreshed.body.access_token);
+
+  const created = await request(context.app).post('/api/personal')
+    .set('Authorization', `Bearer ${refreshed.body.access_token}`)
+    .send({ nombre: 'Cajera Uno', correo: 'cajera@appbillars.local', password_temporal: 'Temporal-2026!' })
+    .expect(201);
+  assert.equal(created.body.usuario.rol, 'CAJERO');
+  const cashierAgent = request.agent(context.app);
+  const cashierLogin = await cashierAgent.post('/api/auth/login').send({
+    correo: 'cajera@appbillars.local', password: 'Temporal-2026!',
+  }).expect(200);
+  assert.equal(cashierLogin.body.usuario.requiere_cambio_password, true);
+  await request(context.app).get('/api/mesas/estado')
+    .set('Authorization', `Bearer ${cashierLogin.body.access_token}`).expect(403)
+    .expect(({ body }) => assert.equal(body.error.code, 'CAMBIO_PASSWORD_REQUERIDO'));
+  const changed = await cashierAgent.post('/api/auth/cambiar-clave')
+    .set('Authorization', `Bearer ${cashierLogin.body.access_token}`)
+    .send({ password_actual: 'Temporal-2026!', password_nuevo: 'Definitiva-2026!' }).expect(200);
+  assert.equal(changed.body.usuario.requiere_cambio_password, false);
+  await cashierAgent.post('/api/auth/logout').expect(204);
+
+  await request(context.app).post(`/api/personal/${created.body.usuario.id}/restablecer-clave`)
+    .set('Authorization', `Bearer ${refreshed.body.access_token}`)
+    .send({ password_temporal: 'Restablecida-2026!' }).expect(200);
+  await cashierAgent.post('/api/auth/login').send({
+    correo: 'cajera@appbillars.local', password: 'Definitiva-2026!',
+  }).expect(401);
+  await cashierAgent.post('/api/auth/login').send({
+    correo: 'cajera@appbillars.local', password: 'Restablecida-2026!',
+  }).expect(200).expect(({ body }) => assert.equal(body.usuario.requiere_cambio_password, true));
+
+  await request(context.app).patch(`/api/personal/${created.body.usuario.id}`)
+    .set('Authorization', `Bearer ${refreshed.body.access_token}`).send({ activo: false }).expect(200);
+  await cashierAgent.post('/api/auth/login').send({
+    correo: 'cajera@appbillars.local', password: 'Restablecida-2026!',
+  }).expect(401);
+  const audits = await context.db.query(`SELECT accion FROM auditoria WHERE accion IN
+    ('INICIO_SESION','CAJERO_CREADO','PASSWORD_CAMBIADO','CAJERO_DESACTIVADO')`);
+  assert.ok(audits.rows.length >= 4);
 });
 
 test('ADMIN configura establecimiento y tarifa con auditoría; CAJERO no puede editar', async (t) => {

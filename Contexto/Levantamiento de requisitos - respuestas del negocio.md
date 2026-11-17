@@ -173,6 +173,8 @@ Estado: levantamiento general completado; base aprobada para iniciar construcci�
 - Logout, cambio de contraseña, desactivación y detección de reutilización revocan refresh tokens.
 - El POS debe permitir bloqueo manual rápido y mostrar claramente el cajero activo para evitar operaciones atribuidas a otra persona.
 - Avatares manuales requieren validación/normalización de imagen, límites, almacenamiento y capacidad de moderación por ADMIN.
+- El POS usa access token corto solo en memoria y refresh token opaco en cookie `HttpOnly`; la renovación automática evita cierres por inactividad sin crear JWT permanentes.
+- ADMIN crea, desactiva y restablece cajeros; cada clave temporal exige cambio antes de operar y la desactivación/reconfiguración revoca sesiones refresh.
 
 ## Bloque 9 — Aplicación móvil
 

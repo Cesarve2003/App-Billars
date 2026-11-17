@@ -45,8 +45,9 @@ function toApiError(status, body) {
 async function authorizedJson(path, token, options = {}) {
   const response = await fetch(`${apiConfig.baseUrl}${path}`, {
     ...options,
+    credentials: 'include',
     headers: {
-      Authorization: `Bearer ${token}`,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.body ? { 'Content-Type': 'application/json' } : {}),
       ...options.headers,
     },
@@ -54,6 +55,55 @@ async function authorizedJson(path, token, options = {}) {
   const body = await parseResponse(response);
   if (!response.ok) throw toApiError(response.status, body);
   return body;
+}
+
+export async function loginStaff(input) {
+  return authorizedJson('/api/auth/login', '', {
+    method: 'POST', body: JSON.stringify(input),
+  });
+}
+
+let refreshPromise;
+export async function refreshStaffSession() {
+  if (!refreshPromise) {
+    refreshPromise = authorizedJson('/api/auth/refresh', '', { method: 'POST' })
+      .finally(() => { refreshPromise = null; });
+  }
+  return refreshPromise;
+}
+
+export async function logoutStaff() {
+  await authorizedJson('/api/auth/logout', '', {
+    method: 'POST',
+  });
+}
+
+export async function changeOwnPassword(token, input) {
+  return authorizedJson('/api/auth/cambiar-clave', token, {
+    method: 'POST', body: JSON.stringify(input),
+  });
+}
+
+export async function getStaffUsers(token) {
+  return (await authorizedJson('/api/personal', token))?.personal ?? [];
+}
+
+export async function createStaffUser(token, input) {
+  return (await authorizedJson('/api/personal', token, {
+    method: 'POST', body: JSON.stringify(input),
+  })).usuario;
+}
+
+export async function updateStaffUser(token, userId, input) {
+  return (await authorizedJson(`/api/personal/${encodeURIComponent(userId)}`, token, {
+    method: 'PATCH', body: JSON.stringify(input),
+  })).usuario;
+}
+
+export async function resetStaffUserPassword(token, userId, input) {
+  return authorizedJson(`/api/personal/${encodeURIComponent(userId)}/restablecer-clave`, token, {
+    method: 'POST', body: JSON.stringify(input),
+  });
 }
 
 export async function getEstablishmentConfiguration(token) {
