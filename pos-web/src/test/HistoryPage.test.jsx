@@ -20,6 +20,7 @@ describe('HistoryPage', () => {
         tipo: 'cobros', paginacion: { limite: 25, offset: 0, hay_mas: false },
         registros: [{
           id: 'payment-1', validado_en: '2026-11-17T12:00:00.000Z', numero_mesa: 1,
+          numero_comprobante: 'TRF-1001',
           monto_centavos: 750, tiempo_centavos: 600, productos_centavos: 150,
           cajero: 'Cajero', jugador: null,
         }],
@@ -42,6 +43,7 @@ describe('HistoryPage', () => {
     await user.click(screen.getByRole('button', { name: 'Cobros' }));
     expect(await screen.findByText(/Tiempo.*6,00.*Productos.*1,50/)).toBeInTheDocument();
     expect(screen.getByText('Cajero')).toBeInTheDocument();
+    expect(screen.getByText('TRF-1001')).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([url]) => url.includes('limite=25') && url.includes('offset=0'))).toBe(true);
   });
 

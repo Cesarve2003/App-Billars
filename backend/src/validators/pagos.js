@@ -11,6 +11,8 @@ const item = z.object({
 
 export const paymentSchema = z.object({
   modo: z.enum(['TOTAL', 'PARCIAL']),
+  numero_comprobante: z.string().trim().min(3).max(80).regex(/^[^\r\n\t]+$/)
+    .transform((value) => value.toUpperCase()),
   version_cuenta: z.number().int().positive(),
   monto_esperado_centavos: z.number().int().min(1).max(1000000000),
   verificado_visualmente: z.literal(true),

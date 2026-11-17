@@ -129,6 +129,7 @@ function columns(type, onReceipt) {
     { label: 'Fecha', render: (row) => formatDate(row.validado_en) },
     { label: 'Mesa', render: (row) => `Mesa ${row.numero_mesa}` },
     { label: 'Monto', render: (row) => <strong>{formatMoney(row.monto_centavos)}</strong> },
+    { label: 'N.º comprobante', render: (row) => row.numero_comprobante || 'Registro anterior' },
     { label: 'Detalle', render: (row) => `Tiempo ${formatMoney(row.tiempo_centavos)} · Productos ${formatMoney(row.productos_centavos)}` },
     { label: 'Responsable', render: (row) => row.cajero },
     { label: 'Jugador', render: (row) => row.jugador || 'Cuenta general' },

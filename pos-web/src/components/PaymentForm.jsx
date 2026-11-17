@@ -10,6 +10,7 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
   const [timeCents, setTimeCents] = useState(0);
   const [playerId, setPlayerId] = useState('');
   const [receipt, setReceipt] = useState(null);
+  const [receiptNumber, setReceiptNumber] = useState('');
   const [verified, setVerified] = useState(false);
   const [previewUrl, setPreviewUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -38,6 +39,7 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
     setTimeCents(0);
     setPlayerId('');
     setReceipt(null);
+    setReceiptNumber('');
     setVerified(false);
     setError(null);
     setIdempotencyKey(null);
@@ -62,7 +64,8 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
     [account, mode, items, timeCents],
   );
   const hasPartialSelection = timeCents > 0 || Object.values(items).some(Boolean);
-  const canSubmit = Boolean(receipt && verified && amount > 0 && (mode === 'TOTAL' || hasPartialSelection)
+  const canSubmit = Boolean(receipt && receiptNumber.trim().length >= 3 && verified
+    && amount > 0 && (mode === 'TOTAL' || hasPartialSelection)
     && !submitting && !adjustmentChanged);
 
   function changed(action) {
@@ -91,7 +94,7 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
     setProgress(0);
     setError(null);
     try {
-      const payment = buildPayment(account, mode, items, timeCents, playerId);
+      const payment = buildPayment(account, mode, items, timeCents, playerId, receiptNumber);
       const result = await submitTransfer({
         sessionId,
         token,
@@ -210,6 +213,14 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
           <option value="">Cuenta general de la mesa</option>
           {account.jugadores.map((player) => <option key={player.id} value={player.id}>{player.alias}</option>)}
         </select>
+      </label>
+
+      <label className="field" htmlFor="receipt-number">
+        Número de comprobante de la transferencia
+        <input id="receipt-number" type="text" minLength="3" maxLength="80"
+          autoComplete="off" placeholder="Ej. 1234567890" value={receiptNumber}
+          onChange={(event) => changed(() => setReceiptNumber(event.target.value.toUpperCase()))} required />
+        <small className="optional">Debe coincidir con el número visible en la banca y no puede reutilizarse.</small>
       </label>
 
       <div className="receipt-block">

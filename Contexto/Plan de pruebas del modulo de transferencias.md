@@ -37,6 +37,7 @@ Comprobar que el cajero pueda validar una transferencia con evidencia sin genera
 | P-06 | Pago total | Fija hora final, cubre todos los pendientes y libera solo con saldo cero |
 | P-07 | Cliente intenta validar | 403; solo ADMIN/CAJERO autorizado |
 | P-08 | Falta imagen | 400 sin pago persistido |
+| P-08A | Falta número de comprobante | 400 sin pago persistido |
 | P-09 | Archivo no es imagen | 400/415 y archivo descartado |
 | P-10 | Imagen demasiado grande | 413 sin efectos financieros |
 | P-11 | Falta confirmación visual | 400 sin pago |
@@ -49,6 +50,8 @@ Comprobar que el cajero pueda validar una transferencia con evidencia sin genera
 | P-18 | Caída posterior al COMMIT | Evento queda en outbox y se entrega al recuperar el proceso |
 | P-19 | Socket autorizado | Solo las salas del local/sesión reciben la cuenta actualizada |
 | P-20 | Reintento tras error de red | No duplica pago, unidades, tiempo ni liberación |
+| P-21 | Número de comprobante reutilizado | 409 y no crea un segundo pago |
+| P-22 | Pago confirmado para cliente vinculado | Outbox emite `pago:exitoso` al usuario después del commit |
 
 ## Verificación manual del POS
 
@@ -57,7 +60,7 @@ Comprobar que el cajero pueda validar una transferencia con evidencia sin genera
 3. Elegir PARCIAL y seleccionar cantidades, minutos y jugador opcional.
 4. Usar tanto el selector de archivo como la cámara de un dispositivo compatible.
 5. Visualizar la imagen antes de confirmar.
-6. Confirmar que el botón permanezca deshabilitado hasta marcar la verificación visual.
+6. Confirmar que el botón permanezca deshabilitado hasta ingresar número, adjuntar foto y marcar la verificación visual.
 7. Dar doble clic o reenviar después de un corte simulado y verificar idempotencia.
 8. Comprobar que la interfaz muestre mesa liberada únicamente cuando lo confirme el servidor.
 

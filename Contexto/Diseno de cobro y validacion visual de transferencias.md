@@ -48,9 +48,9 @@ Las pruebas backend utilizan PGlite. Todavía falta ejecutar migraciones, concur
 3. El cliente avisa verbalmente al cajero; no llena un formulario ni introduce una referencia en la aplicación móvil.
 4. El cajero comprueba visualmente la acreditación en el medio bancario disponible.
 5. En el POS selecciona cobro total o los conceptos de un cobro parcial.
-6. El cajero captura o adjunta la imagen del comprobante y declara que verificó visualmente el pago.
+6. El cajero ingresa el número del comprobante, captura o adjunta su imagen obligatoria y declara que verificó visualmente el pago.
 7. El servidor vuelve a calcular la cuenta, bloquea la sesión, valida permisos, disponibilidad e idempotencia, normaliza la imagen y registra el pago.
-8. El servidor publica la cuenta resultante mediante Socket.io después de confirmar la transacción PostgreSQL.
+8. El servidor publica la cuenta y el evento `pago:exitoso` mediante Socket.io después de confirmar la transacción PostgreSQL.
 9. Un pago parcial mantiene la mesa y el cronómetro activos. Un pago total fija el final facturable, cubre todos los conceptos pendientes y solo libera la mesa si el saldo final es cero.
 
 ## Integridad del inventario
@@ -67,6 +67,7 @@ Por seguridad, el cobro rechaza una cuenta si encuentra un consumo sin su salida
 - `comprobante_img_url` contiene una URL protegida de la API; la clave interna de almacenamiento se conserva separada.
 - Se guarda un hash SHA-256 del archivo normalizado.
 - Una clave UUID de idempotencia evita que un doble clic o reintento duplique la transferencia.
+- El número de comprobante es obligatorio y único por establecimiento para impedir reutilizar una transferencia.
 - El importe se calcula y valida en el servidor en centavos; el frontend no decide el total definitivo.
 - La fotografía es evidencia, no una validación automática de fondos. La confirmación representa la verificación visual realizada por el cajero.
 

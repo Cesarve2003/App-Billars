@@ -23,9 +23,10 @@ export function calculateSelectedAmount(account, mode, selectedItems, selectedTi
   return selectedTimeCents + productsAmount;
 }
 
-export function buildPayment(account, mode, selectedItems, selectedTimeCents, playerId) {
+export function buildPayment(account, mode, selectedItems, selectedTimeCents, playerId, receiptNumber) {
   const payment = {
     modo: mode,
+    numero_comprobante: receiptNumber.trim().toUpperCase(),
     version_cuenta: account.version,
     monto_esperado_centavos: calculateSelectedAmount(account, mode, selectedItems, selectedTimeCents),
     verificado_visualmente: true,

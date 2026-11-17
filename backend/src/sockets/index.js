@@ -12,7 +12,7 @@ export function configureSockets(io, pool, jwtConfig) {
       const { rows } = await pool.query(`SELECT ue.rol FROM usuarios_establecimientos ue
         JOIN usuarios u ON u.id=ue.usuario_id
         WHERE ue.usuario_id=$1 AND ue.establecimiento_id=$2 AND ue.rol=$3
-          AND ue.rol IN ('ADMIN','CAJERO') AND ue.activo=TRUE AND u.activo=TRUE`,
+          AND ue.rol IN ('ADMIN','CAJERO','CLIENTE') AND ue.activo=TRUE AND u.activo=TRUE`,
       [claims.sub, claims.establecimiento_id, claims.rol]);
       if (!rows[0]) throw new Error('Acceso revocado.');
       socket.data.actor = { userId: claims.sub, tenantId: claims.establecimiento_id, role: rows[0].rol };
@@ -21,7 +21,17 @@ export function configureSockets(io, pool, jwtConfig) {
       next(new Error('No autorizado.'));
     }
   });
-  io.on('connection', (socket) => {
-    socket.join(`establecimiento:${socket.data.actor.tenantId}`);
+  io.on('connection', async (socket) => {
+    const actor = socket.data.actor;
+    if (['ADMIN', 'CAJERO'].includes(actor.role)) {
+      socket.join(`establecimiento:${actor.tenantId}`);
+      return;
+    }
+    socket.join(`usuario:${actor.userId}`);
+    const { rows } = await pool.query(`SELECT DISTINCT j.sesion_id FROM sesion_jugadores j
+      JOIN sesiones_juego s ON s.id=j.sesion_id AND s.establecimiento_id=j.establecimiento_id
+      WHERE j.usuario_id=$1 AND j.establecimiento_id=$2
+        AND s.estado IN ('ACTIVA','PAUSADA','AGOTADA','POR_COBRAR')`, [actor.userId, actor.tenantId]);
+    for (const row of rows) socket.join(`sesion:${row.sesion_id}`);
   });
 }

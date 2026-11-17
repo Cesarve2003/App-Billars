@@ -37,6 +37,7 @@ const jwtConfig = { secret, issuer: 'test', audience: 'pos-test' };
 const migrationPaths = [
   '001_cobros.sql', '002_segmentos_sesion.sql', '003_turnos_caja.sql', '004_anulaciones_consumo.sql',
   '005_ajuste_importe_tiempo.sql',
+  '006_numero_comprobante_transferencia.sql',
 ].map((name) =>
   join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'db', 'migrations', name));
 
@@ -115,7 +116,7 @@ function transfer(context, data, key) {
   return request(context.app).post(`/api/sesiones/${ids.session}/pagos/transferencia`)
     .set('Authorization', `Bearer ${token()}`)
     .set('Idempotency-Key', key)
-    .field('pago', JSON.stringify(data))
+    .field('pago', JSON.stringify({ numero_comprobante: `REF-${key}`, ...data }))
     .attach('comprobante', context.image, { filename: 'captura.png', contentType: 'image/png' });
 }
 
@@ -562,6 +563,7 @@ test('el parcial es idempotente, no toca stock y no libera la mesa', async (t) =
   const account = consumption.body.cuenta;
   const data = {
     modo: 'PARCIAL', version_cuenta: account.version, monto_esperado_centavos: 150,
+    numero_comprobante: 'TRF-PARCIAL-001',
     verificado_visualmente: true, monto_tiempo_centavos: 0,
     items: [{ consumo_id: account.consumos[0].id, cantidad: 1 }],
   };
@@ -579,6 +581,8 @@ test('el parcial es idempotente, no toca stock y no libera la mesa', async (t) =
   assert.equal((await context.db.query('SELECT count(*)::int AS total FROM transacciones_pago')).rows[0].total, 1);
   assert.equal((await context.db.query('SELECT turno_caja_id FROM transacciones_pago')).rows[0].turno_caja_id, ids.shift);
   assert.equal(context.storage.files.size, 1);
+  await transfer(context, data, '60000000-0000-4000-8000-000000000011').expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'NUMERO_COMPROBANTE_DUPLICADO'));
   await request(context.app)
     .post(`/api/sesiones/${ids.session}/consumos/${account.consumos[0].id}/anular`)
     .set('Authorization', `Bearer ${token()}`)
@@ -590,16 +594,27 @@ test('TOTAL fija hora, cubre pendientes, libera y protege el comprobante', async
   const context = await setup();
   t.after(() => context.db.close());
   await addConsumption(context).expect(201);
+  await context.db.query(`INSERT INTO sesion_jugadores
+    (id,sesion_id,establecimiento_id,usuario_id,alias)
+    VALUES ('70000000-0000-4000-8000-000000000002',$1,$2,$3,'Cliente notificado')`,
+  [ids.session, ids.tenant, ids.client]);
   const account = await getAccount(context.app);
   const payment = await transfer(context, {
     modo: 'TOTAL', version_cuenta: account.version,
     monto_esperado_centavos: account.saldo_centavos,
     verificado_visualmente: true, monto_tiempo_centavos: 0, items: [],
+    numero_comprobante: 'trf-total-2026-001',
   }, '60000000-0000-4000-8000-000000000002').expect(201);
+  assert.equal(payment.body.numero_comprobante, 'TRF-TOTAL-2026-001');
   assert.equal(payment.body.cuenta.saldo_centavos, 0);
   assert.equal(payment.body.cuenta.estado_sesion, 'FINALIZADA');
   assert.equal(payment.body.cuenta.estado_mesa, 'DISPONIBLE');
   assert.ok(payment.body.cuenta.hora_fin_facturable);
+  const paymentEvent = await context.db.query("SELECT payload FROM eventos_pendientes WHERE evento='pago:exitoso'");
+  const eventPayload = typeof paymentEvent.rows[0].payload === 'string'
+    ? JSON.parse(paymentEvent.rows[0].payload) : paymentEvent.rows[0].payload;
+  assert.equal(eventPayload.numero_comprobante, 'TRF-TOTAL-2026-001');
+  assert.deepEqual(eventPayload.destinatarios_usuario_ids, [ids.client]);
 
   const url = payment.body.comprobante_img_url;
   await request(context.app).get(url)
@@ -615,9 +630,20 @@ test('rechaza evidencia falsa y despacha eventos persistidos', async (t) => {
   const account = await getAccount(context.app);
   await request(context.app).post(`/api/sesiones/${ids.session}/pagos/transferencia`)
     .set('Authorization', `Bearer ${token()}`)
+    .set('Idempotency-Key', '60000000-0000-4000-8000-000000000012')
+    .field('pago', JSON.stringify({
+      modo: 'TOTAL', version_cuenta: account.version,
+      monto_esperado_centavos: account.saldo_centavos,
+      verificado_visualmente: true, monto_tiempo_centavos: 0, items: [],
+    }))
+    .attach('comprobante', context.image, { filename: 'captura.png', contentType: 'image/png' })
+    .expect(400);
+  await request(context.app).post(`/api/sesiones/${ids.session}/pagos/transferencia`)
+    .set('Authorization', `Bearer ${token()}`)
     .set('Idempotency-Key', '60000000-0000-4000-8000-000000000003')
     .field('pago', JSON.stringify({
       modo: 'TOTAL', version_cuenta: account.version,
+      numero_comprobante: 'TRF-EVIDENCIA-FALSA',
       monto_esperado_centavos: account.saldo_centavos,
       verificado_visualmente: true, monto_tiempo_centavos: 0, items: [],
     }))
@@ -631,5 +657,13 @@ test('rechaza evidencia falsa y despacha eventos persistidos', async (t) => {
   assert.equal(await dispatchOutboxOnce(context.pool, io), 1);
   assert.equal(emitted[0].room, `establecimiento:${ids.tenant}`);
   assert.equal(emitted[0].event, 'cuenta:actualizada');
+  assert.equal(emitted[1].room, `sesion:${ids.session}`);
   assert.equal((await context.db.query('SELECT count(*)::int AS total FROM eventos_pendientes WHERE enviado_en IS NULL')).rows[0].total, 0);
+
+  await context.db.query(`INSERT INTO eventos_pendientes (id,establecimiento_id,evento,payload)
+    VALUES ('80000000-0000-4000-8000-000000000001',$1,'pago:exitoso',$2)`, [
+    ids.tenant, JSON.stringify({ sesion_id: ids.session, destinatarios_usuario_ids: [ids.client] }),
+  ]);
+  assert.equal(await dispatchOutboxOnce(context.pool, io), 1);
+  assert.ok(emitted.some((entry) => entry.room === `usuario:${ids.client}` && entry.event === 'pago:exitoso'));
 });

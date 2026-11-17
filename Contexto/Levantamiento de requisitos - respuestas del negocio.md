@@ -90,22 +90,22 @@ Estado: levantamiento general completado; base aprobada para iniciar construcci�
 | Split Bill del tiempo | Monto monetario libre asignado por jugador |
 | Turno de caja | Obligatorio antes de cualquier cobro |
 | Comprobante al cliente | Recibo digital con logo y desglose; no implica factura SRI |
-| Creación de transferencia pendiente | Solo desde el POS por el cajero, tras aviso verbal del cliente |
+| Registro de transferencia | Inmediato desde el POS después de la verificación visual del cajero |
 | Número de comprobante | Obligatorio y único dentro del establecimiento |
-| Imagen de evidencia | Opcional |
-| Autorización de transferencia | ADMIN y CAJERO pueden aprobar con el mismo nivel |
-| Rechazo | Mostrar motivo al cliente y permitir un nuevo intento |
+| Imagen de evidencia | Obligatoria |
+| Autorización de transferencia | ADMIN y CAJERO registran con el mismo nivel |
+| Notificación móvil | “Pago exitoso” únicamente después de confirmar la transacción |
 
 ### Consecuencias técnicas
 
-- La transferencia tendrá al menos estados `PENDIENTE`, `VALIDADO`, `RECHAZADO` y `ANULADO`; solo `VALIDADO` reduce el saldo.
-- El número de comprobante lo registra el personal, no el cliente. Queda pendiente definir unicidad y obligatoriedad exactas.
-- El backend emitirá un evento autorizado al móvil después del `COMMIT` de aprobación; el mensaje no se mostrará antes de confirmar PostgreSQL.
+- No se crean transferencias pendientes ni reservas de conceptos: el cajero verifica la acreditación, ingresa el número y la foto, y el pago se registra como `VALIDADO` en una sola operación.
+- El número de comprobante lo registra el personal, es obligatorio y no puede reutilizarse dentro del establecimiento.
+- El backend emite `pago:exitoso` al móvil autorizado después del `COMMIT`; el mensaje nunca se muestra antes de confirmar PostgreSQL.
 - La selección Split Bill del tiempo se modelará como cargo monetario imputado, no necesariamente como intervalo de minutos/segundos.
-- El prototipo actual de validación inmediata y selección por minutos debe rediseñarse antes de considerarse definitivo.
+- Si la cuenta cambió antes de confirmar, el servidor rechaza el cobro y obliga a actualizarla; no mantiene bloqueos temporales.
 - Cada pago exige turno abierto, incluido transferencia, para conservar trazabilidad por cajero.
-- La decisión posterior del usuario reemplaza el requisito anterior de imagen obligatoria: la foto es opcional, pero número de comprobante, verificador, fecha y auditoría son obligatorios.
-- El cliente no crea la solicitud ni introduce referencias; el POS la crea y su estado se sincroniza con el cliente asociado a la sesión.
+- La fotografía, número de comprobante, verificador, fecha y auditoría son obligatorios.
+- El cliente no crea solicitudes ni introduce referencias; el POS registra el pago y sincroniza el resultado con el cliente asociado a la sesión.
 
 ## Bloque 5 — Operación de caja
 
@@ -207,7 +207,7 @@ Estado: levantamiento general completado; base aprobada para iniciar construcci�
 - La operación offline completa exige cola durable, identificadores globales, idempotencia, resolución de conflictos y sincronización auditada.
 - PostgreSQL local será fuente operativa durante la caída; debe definirse si nube o local será autoridad al reconectar.
 - La app móvil podrá usar la LAN para presencia/estado si se diseña descubrimiento seguro; fuera del local utilizará nube.
-- Transferencias no se aprueban offline si el cajero no puede verificar acreditación bancaria; pueden permanecer pendientes. Efectivo y operaciones locales sí pueden continuar.
+- Si el cajero no puede verificar la acreditación bancaria, la transferencia no se registra todavía; no se crea un estado pendiente. Efectivo y operaciones locales sí pueden continuar.
 - El inicio manual debe incluir un indicador claro y advertir al cajero si el servicio local no está activo.
 
 ## Bloque 11 — Noticias y chat
@@ -429,7 +429,7 @@ El alcance completo incluye local-first, sincronización cloud, POS offline, inv
 
 ### Consecuencias técnicas
 
-- La imagen opcional de transferencia se purga a los seis meses; número, importe, responsable y demás metadatos financieros permanecen cinco años.
+- La imagen obligatoria de transferencia se purga a los seis meses; número, importe, responsable y demás metadatos financieros permanecen cinco años.
 - Anonimizar desvincula nombre, correo, teléfono, avatar y tokens; no borra movimientos financieros ni rompe integridad referencial.
 - Exportación autenticada, temporal y protegida; registrar quién la solicitó/generó.
 - ADMIN y CAJERO pueden navegar el historial operativo completo desde el POS, incluidos comprobantes protegidos.
@@ -507,16 +507,16 @@ El monto manual no sustituye ni altera el cálculo técnico: se conservan los se
 | Decisión | Respuesta confirmada |
 |---|---|
 | Efectivo recibido/cambio | Registrar solo importe aplicado; cambio fuera del sistema |
-| Transferencia pendiente | Reserva los ítems/importe para impedir doble cobro |
-| Caducidad | 15 minutos; libera reservas automáticamente |
+| Transferencia | Validación y registro inmediatos después de la comprobación visual |
+| Reservas/caducidad | No se utilizan |
 | Transferencia excedida | Aplicar hasta liquidar cuenta y registrar diferencia |
 | Rechazo | Catálogo de motivos más comentario |
 
 ### Consecuencias técnicas
 
-- Saldo disponible descuenta reservas activas, pero ingresos solo incluyen pagos validados.
-- Job transaccional caduca solicitudes y emite actualización al POS/móvil.
-- El número de comprobante único se confirma al aprobar; manejar carrera entre solicitudes.
+- El servidor bloquea y revalida la cuenta al confirmar; si cambió, responde conflicto sin aplicar el pago.
+- El índice único del número de comprobante y la idempotencia impiden registrar dos veces una misma transferencia.
+- El evento móvil se persiste en outbox dentro de la transacción y se entrega después del `COMMIT`.
 - El excedente se registra como diferencia de pago y requiere resolución operativa; no crea saldo a favor futuro sin autorización adicional.
 - El recibo de efectivo muestra monto aplicado, no afirma cambio calculado por el sistema.
 

@@ -55,11 +55,13 @@ El fondo inicial se normaliza a cero cuando se omite. Los movimientos `EGRESO` y
 - `PATCH /api/sesiones/:sessionId/cuenta/tiempo` con `version_cuenta`, `monto_tiempo_centavos` y motivo obligatorio cuando difiere del cálculo.
 - `POST /api/sesiones/:sessionId/consumos` con JSON `{ "producto_id": "...", "cantidad": 1 }`
 - `POST /api/sesiones/:sessionId/pagos/transferencia` con `Idempotency-Key: <UUID>` y multipart:
-  - `pago`: JSON serializado según `paymentSchema` (`modo`, `version_cuenta`, `monto_esperado_centavos`, `verificado_visualmente`, `items` y `monto_tiempo_centavos`).
+  - `pago`: JSON serializado según `paymentSchema` (`modo`, `numero_comprobante`, `version_cuenta`, `monto_esperado_centavos`, `verificado_visualmente`, `items` y `monto_tiempo_centavos`).
   - `comprobante`: JPEG, PNG o WebP. El servidor valida, limita y normaliza a JPEG.
 - `GET /api/pagos/:paymentId/comprobante`: descarga protegida; no existe directorio estático.
 
 Los importes se expresan en centavos. Un cobro `PARCIAL` nunca detiene el tiempo ni libera la mesa. Un cobro `TOTAL` fija el final facturable, incluye todo lo pendiente y libera la mesa únicamente con saldo cero.
+
+La transferencia no usa estado pendiente ni reserva conceptos: el personal la verifica en la banca y la registra inmediatamente. El número de comprobante y la fotografía son obligatorios; el número no puede repetirse dentro del establecimiento. Después del `COMMIT`, el outbox emite `pago:exitoso` a los clientes autenticados vinculados con la sesión.
 
 ADMIN y CAJERO pueden ajustar el importe de tiempo únicamente con la sesión detenida en `POR_COBRAR`. El sistema conserva los segundos reales, el importe calculado, el aplicado, la diferencia, el motivo, el responsable y la fecha; el ajuste no modifica segmentos históricos.
 

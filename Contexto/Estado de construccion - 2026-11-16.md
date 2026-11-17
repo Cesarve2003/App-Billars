@@ -29,6 +29,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 21. Ajuste manual del importe de tiempo para ADMIN y CAJERO, conservando segundos, cálculo original, diferencia, motivo, responsable y auditoría.
 22. Pantalla de historiales para ADMIN/CAJERO: sesiones, cobros, consumos, inventario, caja y auditoría, con fechas y paginación.
 23. Endpoint personal para CLIENTE, limitado en servidor a sesiones y cobros vinculados a su propio usuario.
+24. Transferencia inmediata con número de comprobante obligatorio/único, fotografía obligatoria y evento `pago:exitoso` dirigido a clientes vinculados.
 
 ## Persistencia local
 
@@ -37,6 +38,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 - `003_turnos_caja.sql` agrega turnos, movimientos y vínculo trazable desde cada pago al turno del cajero.
 - `004_anulaciones_consumo.sql` conserva anulaciones sin borrar consumos ni movimientos históricos.
 - `005_ajuste_importe_tiempo.sql` agrega el importe aplicado y sus metadatos de auditoría sin modificar segmentos ni tiempos existentes.
+- `006_numero_comprobante_transferencia.sql` agrega la referencia bancaria y su unicidad por establecimiento, conservando pagos históricos anteriores.
 - El bootstrap local crea solo `App Billars` y el ADMIN técnico. No crea mesas, productos, sesiones ni transacciones ficticias.
 - PostgreSQL local es la autoridad operativa prevista; la sincronización cloud se implementará posteriormente mediante outbox/inbox e idempotencia.
 
@@ -55,13 +57,13 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 
 ## Pendiente inmediato
 
-1. Rediseño de transferencias: pendiente 15 minutos, número único, imagen opcional, reserva de conceptos y aprobación.
-2. Autenticación real para sustituir el token manual de desarrollo.
-3. Eventos Socket.io de cronómetro y actualización de mesa.
-4. Aplicación móvil Android y notificaciones FCM.
+1. Autenticación real para sustituir el token manual de desarrollo.
+2. Eventos Socket.io de cronómetro y actualización de mesa.
+3. Aplicación móvil Android y recepción visual de `pago:exitoso`.
+4. Notificaciones FCM.
 
 ## Riesgos y límites conocidos
 
 - El estado `AGOTADA` se calcula al consultar la sesión; aún falta un proceso/evento en tiempo real que persista y emita la transición automáticamente.
-- El módulo anterior de transferencias valida inmediatamente y exige imagen; todavía no representa el flujo final aprobado.
+- La app móvil todavía no existe; el backend ya persiste y dirige el evento `pago:exitoso` para su futura recepción.
 - Supabase, Render, Firebase, Android, GitHub remoto y router físico aún no están configurados.

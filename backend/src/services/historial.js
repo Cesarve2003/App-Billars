@@ -9,7 +9,7 @@ const STAFF_QUERIES = {
       (SELECT COALESCE(sum(p.monto_centavos),0) FROM transacciones_pago p
         WHERE p.sesion_id=s.id AND p.estado='VALIDADO') AS total_pagado_centavos
     FROM sesiones_juego s JOIN mesas m ON m.id=s.mesa_id AND m.establecimiento_id=s.establecimiento_id`,
-  cobros: `SELECT p.id,p.sesion_id,p.metodo,p.estado,p.monto_centavos,p.comprobante_img_url,
+  cobros: `SELECT p.id,p.sesion_id,p.numero_comprobante,p.metodo,p.estado,p.monto_centavos,p.comprobante_img_url,
       p.validado_en,m.numero AS numero_mesa,u.nombre AS cajero,j.alias AS jugador,
       (SELECT COALESCE(sum(d.monto_centavos),0) FROM pagos_detalle d
         WHERE d.pago_id=p.id AND d.tipo='TIEMPO') AS tiempo_centavos,
@@ -65,7 +65,7 @@ const PERSONAL_QUERIES = {
     FROM sesion_jugadores j
     JOIN sesiones_juego s ON s.id=j.sesion_id AND s.establecimiento_id=j.establecimiento_id
     JOIN mesas m ON m.id=s.mesa_id AND m.establecimiento_id=s.establecimiento_id`,
-  cobros: `SELECT p.id,p.sesion_id,p.metodo,p.estado,p.monto_centavos,p.validado_en,
+  cobros: `SELECT p.id,p.sesion_id,p.numero_comprobante,p.metodo,p.estado,p.monto_centavos,p.validado_en,
       m.numero AS numero_mesa,j.alias,
       (SELECT COALESCE(sum(d.monto_centavos),0) FROM pagos_detalle d
         WHERE d.pago_id=p.id AND d.tipo='TIEMPO') AS tiempo_centavos,

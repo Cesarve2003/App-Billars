@@ -46,7 +46,7 @@ Implementado y probado actualmente:
 2. El pago no descuenta inventario nuevamente.
 3. Un pago parcial cubre productos o tiempo seleccionados, pero mantiene la sesión y mesa activas.
 4. La mesa solo se libera al cerrar la sesión y quedar el 100 % de la cuenta saldada.
-5. La transferencia final tendrá estado pendiente, número único obligatorio, imagen opcional y aprobación de ADMIN/CAJERO. El corte anterior de validación inmediata aún está en migración.
+5. La transferencia se valida inmediatamente por ADMIN/CAJERO después de comprobarla en la banca; exige número único y fotografía del comprobante, y notifica “Pago exitoso” al cliente después del `COMMIT`.
 
 ## Desarrollo local
 

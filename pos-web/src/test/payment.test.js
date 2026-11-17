@@ -12,9 +12,10 @@ describe('utilidades de cobro', () => {
 
   it('calcula unidades y crea el contrato parcial con el snapshot', () => {
     const selected = { [account.consumos[0].id]: 2 };
-    const payment = buildPayment(account, 'PARCIAL', selected, 50, account.jugadores[0].id);
+    const payment = buildPayment(account, 'PARCIAL', selected, 50, account.jugadores[0].id, ' trf-001 ');
     expect(payment).toEqual({
       modo: 'PARCIAL',
+      numero_comprobante: 'TRF-001',
       version_cuenta: 3,
       monto_esperado_centavos: 550,
       verificado_visualmente: true,
@@ -25,8 +26,8 @@ describe('utilidades de cobro', () => {
   });
 
   it('envía TOTAL sin selecciones y usa el saldo del snapshot', () => {
-    expect(buildPayment(account, 'TOTAL', { [account.consumos[0].id]: 2 }, 20, '')).toMatchObject({
-      modo: 'TOTAL', monto_esperado_centavos: 1000, monto_tiempo_centavos: 0, items: [],
+    expect(buildPayment(account, 'TOTAL', { [account.consumos[0].id]: 2 }, 20, '', 'TRF-002')).toMatchObject({
+      modo: 'TOTAL', numero_comprobante: 'TRF-002', monto_esperado_centavos: 1000, monto_tiempo_centavos: 0, items: [],
     });
     expect(formatMoney(1234)).toContain('12,34');
   });

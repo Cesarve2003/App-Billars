@@ -5,7 +5,7 @@ import PaymentForm from '../components/PaymentForm.jsx';
 import { account } from './fixtures.js';
 
 describe('PaymentForm', () => {
-  it('exige comprobante y verificación visual antes de habilitar el cobro', async () => {
+  it('exige número, foto y verificación visual antes de habilitar el cobro', async () => {
     const user = userEvent.setup();
     render(<PaymentForm account={account} token="jwt" sessionId={account.sesion_id} onPaid={vi.fn()} />);
     const submit = screen.getByRole('button', { name: /validar y cobrar/i });
@@ -14,6 +14,8 @@ describe('PaymentForm', () => {
     await user.upload(screen.getByLabelText(/capturar o subir comprobante/i), new File(['img'], 'receipt.jpg', { type: 'image/jpeg' }));
     expect(submit).toBeDisabled();
     await user.click(screen.getByRole('checkbox'));
+    expect(submit).toBeDisabled();
+    await user.type(screen.getByLabelText(/número de comprobante/i), 'trf-12345');
     expect(submit).toBeEnabled();
     expect(screen.getByAltText('Vista previa del comprobante')).toBeInTheDocument();
   });

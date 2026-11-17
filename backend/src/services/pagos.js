@@ -6,6 +6,7 @@ import { accountSnapshot } from './cuentas.js';
 export function requestHash(sessionId, input, imageHash) {
   return createHash('sha256').update(JSON.stringify({
     sessionId, modo: input.modo, version: input.version_cuenta,
+    numeroComprobante: input.numero_comprobante,
     monto: input.monto_esperado_centavos, jugador: input.jugador_id ?? null,
     montoTiempo: input.monto_tiempo_centavos, verificado: input.verificado_visualmente,
     items: [...input.items].sort((a, b) => a.consumo_id.localeCompare(b.consumo_id)),
@@ -33,6 +34,11 @@ export async function registerTransfer(pool, storage, { actor, sessionId, input,
         ? JSON.parse(previous.rows[0].resultado) : previous.rows[0].resultado;
       return { ...savedResult, repetido: true };
     }
+    const duplicatedReceipt = await client.query(`SELECT id FROM transacciones_pago
+      WHERE establecimiento_id=$1 AND lower(numero_comprobante)=lower($2)`,
+    [actor.tenantId, input.numero_comprobante]);
+    assert(!duplicatedReceipt.rows[0], 409, 'NUMERO_COMPROBANTE_DUPLICADO',
+      'Este número de comprobante ya fue registrado en otro pago.');
     const session = await findSession(client, sessionId, actor.tenantId, true);
     const { rows: shifts } = await client.query(`SELECT id FROM turnos_caja
       WHERE establecimiento_id=$1 AND usuario_id=$2 AND estado='ABIERTO' FOR UPDATE`,
@@ -44,10 +50,20 @@ export async function registerTransfer(pool, storage, { actor, sessionId, input,
     const consumptions = await findConsumptions(client, sessionId, actor.tenantId);
     assert(consumptions.every((row) => row.inventario_registrado), 409, 'KARDEX_INCOMPLETO',
       'Hay consumos sin una salida de inventario íntegra. Corrija el Kardex antes de cobrar.');
+    let recipientUserIds = [];
     if (input.jugador_id) {
       const player = await client.query(`SELECT id FROM sesion_jugadores
         WHERE id=$1 AND sesion_id=$2 AND establecimiento_id=$3`, [input.jugador_id, sessionId, actor.tenantId]);
       assert(player.rowCount === 1, 400, 'JUGADOR_INVALIDO', 'El jugador no pertenece a esta sesión.');
+      const recipient = await client.query(`SELECT usuario_id FROM sesion_jugadores
+        WHERE id=$1 AND sesion_id=$2 AND establecimiento_id=$3 AND usuario_id IS NOT NULL`,
+      [input.jugador_id, sessionId, actor.tenantId]);
+      recipientUserIds = recipient.rows.map((row) => row.usuario_id);
+    } else {
+      const recipients = await client.query(`SELECT DISTINCT usuario_id FROM sesion_jugadores
+        WHERE sesion_id=$1 AND establecimiento_id=$2 AND usuario_id IS NOT NULL`,
+      [sessionId, actor.tenantId]);
+      recipientUserIds = recipients.rows.map((row) => row.usuario_id);
     }
     const now = clock();
     const account = accountSnapshot(session, consumptions, now);
@@ -76,10 +92,11 @@ export async function registerTransfer(pool, storage, { actor, sessionId, input,
     await client.query(`INSERT INTO transacciones_pago
       (id, establecimiento_id, sesion_id, jugador_id, cajero_id, turno_caja_id, metodo, estado, monto_centavos,
        comprobante_img_url, comprobante_storage_key, comprobante_sha256, comprobante_mime,
-       idempotency_key, request_hash, resultado, verificado_visualmente)
-      VALUES ($1,$2,$3,$4,$5,$6,'TRANSFERENCIA','VALIDADO',$7,$8,$9,$10,'image/jpeg',$11,$12,'{}',TRUE)`,
+       idempotency_key, request_hash, resultado, verificado_visualmente,numero_comprobante)
+      VALUES ($1,$2,$3,$4,$5,$6,'TRANSFERENCIA','VALIDADO',$7,$8,$9,$10,'image/jpeg',$11,$12,'{}',TRUE,$13)`,
     [paymentId, actor.tenantId, sessionId, input.jugador_id ?? null, actor.userId,
-      shifts[0].id, amount, receiptUrl, storageKey, image.sha256, key, fingerprint]);
+      shifts[0].id, amount, receiptUrl, storageKey, image.sha256, key, fingerprint,
+      input.numero_comprobante]);
 
     for (const item of details) {
       await client.query(`INSERT INTO pagos_detalle
@@ -122,19 +139,33 @@ export async function registerTransfer(pool, storage, { actor, sessionId, input,
       motivo_ajuste: updated.tiempo_ajuste_motivo,
     };
     const result = {
-      pago_id: paymentId, monto_centavos: amount, comprobante_img_url: receiptUrl,
+      pago_id: paymentId, numero_comprobante: input.numero_comprobante,
+      monto_centavos: amount, comprobante_img_url: receiptUrl,
       tiempo: timeSummary, cuenta: updated,
     };
     await client.query('UPDATE transacciones_pago SET resultado=$1 WHERE id=$2', [JSON.stringify(result), paymentId]);
     await client.query(`INSERT INTO auditoria (id,establecimiento_id,usuario_id,accion,entidad_id,datos)
       VALUES ($1,$2,$3,'TRANSFERENCIA_VALIDADA',$4,$5)`,
     [randomUUID(), actor.tenantId, actor.userId, paymentId, JSON.stringify({
-      monto_centavos: amount, sesion_id: sessionId, modo: input.modo, tiempo: timeSummary,
+      monto_centavos: amount, numero_comprobante: input.numero_comprobante,
+      sesion_id: sessionId, modo: input.modo, tiempo: timeSummary,
     })]);
     const eventId = randomUUID();
     await client.query(`INSERT INTO eventos_pendientes (id,establecimiento_id,evento,payload)
       VALUES ($1,$2,'cuenta:actualizada',$3)`,
     [eventId, actor.tenantId, JSON.stringify({ evento_id: eventId, sesion_id: sessionId, version: updated.version, cuenta: updated })]);
+    const paymentEventId = randomUUID();
+    await client.query(`INSERT INTO eventos_pendientes (id,establecimiento_id,evento,payload)
+      VALUES ($1,$2,'pago:exitoso',$3)`, [paymentEventId, actor.tenantId, JSON.stringify({
+      evento_id: paymentEventId,
+      sesion_id: sessionId,
+      pago_id: paymentId,
+      numero_comprobante: input.numero_comprobante,
+      monto_centavos: amount,
+      jugador_id: input.jugador_id ?? null,
+      destinatarios_usuario_ids: recipientUserIds,
+      validado_en: now.toISOString(),
+    })]);
     await storage.save(storageKey, image.buffer);
     storedKey = storageKey;
     // Ante un resultado incierto de COMMIT se conserva la evidencia para reconciliarla.
