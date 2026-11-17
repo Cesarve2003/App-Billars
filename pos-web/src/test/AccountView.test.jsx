@@ -11,4 +11,16 @@ describe('AccountView', () => {
     expect(screen.getByText('Agua')).toBeInTheDocument();
     expect(screen.getByText(/cuenta v3/i)).toBeInTheDocument();
   });
+
+  it('muestra por separado el tiempo real, calculado y ajustado', () => {
+    render(<AccountView account={{
+      ...account, tiempo_cobrado_centavos: 500, tiempo_ajuste_centavos: -100,
+      tiempo_ajuste_motivo: 'Se cobran cincuenta minutos',
+    }} />);
+    expect(screen.getByText('Tiempo real jugado')).toBeInTheDocument();
+    expect(screen.getByText('Tiempo calculado')).toBeInTheDocument();
+    expect(screen.getByText('Tiempo a cobrar')).toBeInTheDocument();
+    expect(screen.getByText('Diferencia ajustada')).toBeInTheDocument();
+    expect(screen.getByText(/se cobran cincuenta minutos/i)).toBeInTheDocument();
+  });
 });

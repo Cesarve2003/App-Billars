@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { findSession, findConsumptions } from '../models/cuentas.js';
 import { assert } from '../errors.js';
 
@@ -16,7 +17,14 @@ export function accountSnapshot(session, consumptions, now = new Date()) {
   const cancelled = session.estado === 'CANCELADA';
   const seconds = cancelled ? 0 : segments.reduce((sum, segment) => sum + segment.segundos_facturables, 0);
   assert(seconds <= 31536000, 409, 'TIEMPO_INVALIDO', 'La duración requiere revisión administrativa.');
-  const timeTotal = cancelled ? 0 : segments.reduce((sum, segment) => sum + segment.importe_centavos, 0);
+  const timeCalculated = cancelled ? 0 : segments.reduce((sum, segment) => sum + segment.importe_centavos, 0);
+  const hasAdjustment = !cancelled && session.tiempo_aplicado_centavos !== null
+    && session.tiempo_aplicado_centavos !== undefined;
+  const timeTotal = hasAdjustment ? Number(session.tiempo_aplicado_centavos) : timeCalculated;
+  if (hasAdjustment) {
+    assert(Number(session.tiempo_calculado_ajuste_centavos) === timeCalculated,
+      409, 'AJUSTE_TIEMPO_INCONSISTENTE', 'El ajuste de tiempo requiere revisión administrativa.');
+  }
   const timePaid = Number(session.tiempo_pagado_centavos);
   assert(Number.isSafeInteger(timePaid) && timePaid >= 0 && timePaid <= timeTotal,
     409, 'TIEMPO_PAGADO_INVALIDO', 'El tiempo pagado supera el tiempo facturable.');
@@ -47,10 +55,85 @@ export function accountSnapshot(session, consumptions, now = new Date()) {
     alerta_dos_minutos: session.modalidad === 'PROGRAMADA'
       && currentElapsed < Number(session.duracion_programada_segundos)
       && Number(session.duracion_programada_segundos) - currentElapsed <= 120,
-    segundos_facturables: seconds, tiempo_pagado_centavos: timePaid,
+    segundos_facturables: seconds,
+    tiempo_calculado_centavos: timeCalculated,
+    tiempo_cobrado_centavos: timeTotal,
+    tiempo_ajuste_centavos: timeTotal - timeCalculated,
+    tiempo_ajuste_motivo: hasAdjustment ? session.tiempo_ajuste_motivo : null,
+    tiempo_ajustado_por: hasAdjustment ? session.tiempo_ajustado_por : null,
+    tiempo_ajustado_en: hasAdjustment ? new Date(session.tiempo_ajustado_en).toISOString() : null,
+    tiempo_pagado_centavos: timePaid,
     tiempo_saldo_centavos: timeTotal - timePaid,
     total_centavos: total, saldo_centavos: balance, consumos: items,
   };
+}
+
+export async function adjustTimeCharge(pool, { actor, sessionId, input }, clock = () => new Date()) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const session = await findSession(client, sessionId, actor.tenantId, true);
+    assert(session.estado === 'POR_COBRAR', 409, 'SESION_NO_DETENIDA',
+      'Detenga el tiempo antes de modificar el importe a cobrar.');
+    assert(session.version === input.version_cuenta, 409, 'CUENTA_CAMBIO',
+      'La cuenta cambió. Actualícela antes de ajustar el tiempo.');
+    const consumptions = await findConsumptions(client, sessionId, actor.tenantId);
+    const before = accountSnapshot(session, consumptions, clock());
+    const calculated = before.tiempo_calculado_centavos;
+    const applied = input.monto_tiempo_centavos;
+    assert(applied >= before.tiempo_pagado_centavos, 409, 'TIEMPO_MENOR_QUE_PAGADO',
+      'El importe ajustado no puede ser menor que el tiempo ya pagado.');
+    const differs = applied !== calculated;
+    assert(!differs || input.motivo, 400, 'MOTIVO_REQUERIDO',
+      'Indique el motivo del ajuste del importe de tiempo.');
+    const now = clock();
+    if (differs) {
+      await client.query(`UPDATE sesiones_juego SET
+        tiempo_calculado_ajuste_centavos=$1, tiempo_aplicado_centavos=$2,
+        tiempo_ajuste_diferencia_centavos=$3, tiempo_ajuste_motivo=$4,
+        tiempo_ajustado_por=$5, tiempo_ajustado_en=$6, version=version+1
+        WHERE id=$7 AND establecimiento_id=$8`, [
+        calculated, applied, applied - calculated, input.motivo,
+        actor.userId, now, sessionId, actor.tenantId,
+      ]);
+    } else {
+      await client.query(`UPDATE sesiones_juego SET
+        tiempo_calculado_ajuste_centavos=NULL, tiempo_aplicado_centavos=NULL,
+        tiempo_ajuste_diferencia_centavos=NULL, tiempo_ajuste_motivo=NULL,
+        tiempo_ajustado_por=NULL, tiempo_ajustado_en=NULL, version=version+1
+        WHERE id=$1 AND establecimiento_id=$2`, [sessionId, actor.tenantId]);
+    }
+    const updated = accountSnapshot(
+      await findSession(client, sessionId, actor.tenantId), consumptions, now,
+    );
+    await client.query(`INSERT INTO auditoria
+      (id,establecimiento_id,usuario_id,accion,entidad_id,datos)
+      VALUES ($1,$2,$3,$4,$5,$6)`, [
+      randomUUID(), actor.tenantId, actor.userId,
+      differs ? 'IMPORTE_TIEMPO_AJUSTADO' : 'IMPORTE_TIEMPO_RESTAURADO', sessionId,
+      JSON.stringify({
+        segundos_facturables: updated.segundos_facturables,
+        importe_calculado_centavos: calculated,
+        importe_anterior_centavos: before.tiempo_cobrado_centavos,
+        importe_aplicado_centavos: applied,
+        diferencia_centavos: applied - calculated,
+        motivo: input.motivo ?? null,
+      }),
+    ]);
+    const eventId = randomUUID();
+    await client.query(`INSERT INTO eventos_pendientes (id,establecimiento_id,evento,payload)
+      VALUES ($1,$2,'cuenta:actualizada',$3)`, [
+      eventId, actor.tenantId,
+      JSON.stringify({ evento_id: eventId, sesion_id: sessionId, version: updated.version, cuenta: updated }),
+    ]);
+    await client.query('COMMIT');
+    return updated;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 function calculateTimeSegments(session, now) {

@@ -107,6 +107,9 @@ export default function App() {
           <div className={`alert page-alert ${releasedByServer ? 'alert-success' : 'alert-info'}`} role="status">
             <strong>{releasedByServer ? 'Mesa liberada por el servidor' : 'Pago registrado'}</strong>
             <span>Pago {paymentResult.pago_id} por {formatMoney(paymentResult.monto_centavos)}.</span>
+            {paymentResult.tiempo && paymentResult.tiempo.diferencia_centavos !== 0 && (
+              <span>Tiempo calculado: {formatMoney(paymentResult.tiempo.importe_calculado_centavos)}; tiempo cobrado: {formatMoney(paymentResult.tiempo.importe_cobrado_centavos)}.</span>
+            )}
             {!releasedByServer && <span>La mesa continúa en estado {paymentResult.cuenta?.estado_mesa ?? 'informado por servidor'}.</span>}
           </div>
         )}
@@ -120,6 +123,7 @@ export default function App() {
                 token={token.trim()}
                 sessionId={activeSessionId}
                 onPaid={handlePaid}
+                onAccountUpdated={setAccount}
                 onConflict={() => loadAccount(null, activeSessionId)}
               />
             ) : <div className="card closed-card"><h2>Sesión finalizada</h2><p>El servidor no permite registrar más cobros en esta sesión.</p></div>}

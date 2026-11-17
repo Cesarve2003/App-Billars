@@ -37,3 +37,9 @@ export const consumptionSchema = z.object({
 export const cancelConsumptionSchema = z.object({
   motivo: z.string().trim().min(3).max(500),
 }).strict();
+
+export const timeChargeAdjustmentSchema = z.object({
+  version_cuenta: z.number().int().positive(),
+  monto_tiempo_centavos: z.number().int().min(0).max(1000000000),
+  motivo: z.string().trim().min(3).max(500).optional(),
+}).strict();

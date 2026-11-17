@@ -2,6 +2,10 @@ import { formatDuration, formatMoney } from '../payment.js';
 
 export default function AccountView({ account }) {
   const duration = formatDuration(account.segundos_facturables);
+  const calculatedTime = account.tiempo_calculado_centavos ?? account.tiempo_cobrado_centavos
+    ?? account.tiempo_saldo_centavos + account.tiempo_pagado_centavos;
+  const chargedTime = account.tiempo_cobrado_centavos ?? calculatedTime;
+  const difference = account.tiempo_ajuste_centavos ?? chargedTime - calculatedTime;
   return (
     <section className="card account-card" aria-labelledby="account-title">
       <div className="section-heading">
@@ -16,10 +20,17 @@ export default function AccountView({ account }) {
 
       <dl className="metrics">
         <div><dt>Saldo pendiente</dt><dd>{formatMoney(account.saldo_centavos)}</dd></div>
-        <div><dt>Tiempo facturable</dt><dd>{duration}</dd></div>
+        <div><dt>Tiempo real jugado</dt><dd>{duration}</dd></div>
+        <div><dt>Tiempo calculado</dt><dd>{formatMoney(calculatedTime)}</dd></div>
+        <div><dt>Tiempo a cobrar</dt><dd>{formatMoney(chargedTime)}</dd></div>
+        {difference !== 0 && <div><dt>Diferencia ajustada</dt><dd>{formatMoney(difference)}</dd></div>}
         <div><dt>Saldo de tiempo</dt><dd>{formatMoney(account.tiempo_saldo_centavos)}</dd></div>
         <div><dt>Tarifa por hora</dt><dd>{formatMoney(account.tarifa_hora_centavos)}</dd></div>
       </dl>
+
+      {account.tiempo_ajuste_motivo && (
+        <p className="adjustment-note"><strong>Motivo del ajuste:</strong> {account.tiempo_ajuste_motivo}</p>
+      )}
 
       <div className="items-summary">
         <h3>Consumos pendientes</h3>

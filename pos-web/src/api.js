@@ -233,6 +233,14 @@ export async function getAccount(sessionId, token, signal) {
   return body.cuenta;
 }
 
+export async function adjustAccountTimeCharge(token, sessionId, input) {
+  const body = await authorizedJson(
+    `/api/sesiones/${encodeURIComponent(sessionId)}/cuenta/tiempo`, token,
+    { method: 'PATCH', body: JSON.stringify(input) },
+  );
+  return body.cuenta;
+}
+
 export function submitTransfer({ sessionId, token, idempotencyKey, payment, receipt, onProgress }) {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();

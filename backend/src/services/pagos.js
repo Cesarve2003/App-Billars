@@ -114,11 +114,23 @@ export async function registerTransfer(pool, storage, { actor, sessionId, input,
       await findConsumptions(client, sessionId, actor.tenantId), now,
     );
     assert(!close || updated.saldo_centavos === 0, 409, 'SALDO_PENDIENTE', 'No puede liberar una mesa con deuda.');
-    const result = { pago_id: paymentId, monto_centavos: amount, comprobante_img_url: receiptUrl, cuenta: updated };
+    const timeSummary = {
+      segundos_reales: updated.segundos_facturables,
+      importe_calculado_centavos: updated.tiempo_calculado_centavos,
+      importe_cobrado_centavos: updated.tiempo_cobrado_centavos,
+      diferencia_centavos: updated.tiempo_ajuste_centavos,
+      motivo_ajuste: updated.tiempo_ajuste_motivo,
+    };
+    const result = {
+      pago_id: paymentId, monto_centavos: amount, comprobante_img_url: receiptUrl,
+      tiempo: timeSummary, cuenta: updated,
+    };
     await client.query('UPDATE transacciones_pago SET resultado=$1 WHERE id=$2', [JSON.stringify(result), paymentId]);
     await client.query(`INSERT INTO auditoria (id,establecimiento_id,usuario_id,accion,entidad_id,datos)
       VALUES ($1,$2,$3,'TRANSFERENCIA_VALIDADA',$4,$5)`,
-    [randomUUID(), actor.tenantId, actor.userId, paymentId, JSON.stringify({ monto_centavos: amount, sesion_id: sessionId, modo: input.modo })]);
+    [randomUUID(), actor.tenantId, actor.userId, paymentId, JSON.stringify({
+      monto_centavos: amount, sesion_id: sessionId, modo: input.modo, tiempo: timeSummary,
+    })]);
     const eventId = randomUUID();
     await client.query(`INSERT INTO eventos_pendientes (id,establecimiento_id,evento,payload)
       VALUES ($1,$2,'cuenta:actualizada',$3)`,

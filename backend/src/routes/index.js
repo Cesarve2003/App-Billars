@@ -12,6 +12,7 @@ import { authenticate, requireRoles } from '../middleware/auth.js';
 import { validateBody, validateParams } from '../middleware/validate.js';
 import {
   cancelConsumptionSchema, consumptionParamsSchema, consumptionSchema, paymentParamsSchema, sessionParamsSchema,
+  timeChargeAdjustmentSchema,
 } from '../validators/pagos.js';
 import {
   createTableSchema, establishmentConfigurationSchema, tableParamsSchema, updateTableSchema,
@@ -104,6 +105,8 @@ export function createApiRouter(dependencies) {
   router.post('/sesiones/:sessionId/cancelar', validateParams(sessionOperationParamsSchema),
     validateBody(reasonSchema), sessions.cancel);
   router.get('/sesiones/:sessionId/cuenta', validateParams(sessionParamsSchema), accounts.get);
+  router.patch('/sesiones/:sessionId/cuenta/tiempo', validateParams(sessionParamsSchema),
+    validateBody(timeChargeAdjustmentSchema), accounts.adjustTime);
   router.post('/sesiones/:sessionId/consumos', validateParams(sessionParamsSchema),
     validateBody(consumptionSchema), consumptions.post);
   router.post('/sesiones/:sessionId/consumos/:consumptionId/anular',

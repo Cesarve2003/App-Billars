@@ -52,6 +52,7 @@ Antes de registrar cualquier cobro, el usuario debe tener un turno propio abiert
 El fondo inicial se normaliza a cero cuando se omite. Los movimientos `EGRESO` y `RETIRO` exigen motivo y no pueden superar el efectivo esperado. El cierre conserva esperado, contado, diferencia y observación sin reescribir el arqueo.
 
 - `GET /api/sesiones/:sessionId/cuenta`
+- `PATCH /api/sesiones/:sessionId/cuenta/tiempo` con `version_cuenta`, `monto_tiempo_centavos` y motivo obligatorio cuando difiere del cálculo.
 - `POST /api/sesiones/:sessionId/consumos` con JSON `{ "producto_id": "...", "cantidad": 1 }`
 - `POST /api/sesiones/:sessionId/pagos/transferencia` con `Idempotency-Key: <UUID>` y multipart:
   - `pago`: JSON serializado según `paymentSchema` (`modo`, `version_cuenta`, `monto_esperado_centavos`, `verificado_visualmente`, `items` y `monto_tiempo_centavos`).
@@ -59,6 +60,8 @@ El fondo inicial se normaliza a cero cuando se omite. Los movimientos `EGRESO` y
 - `GET /api/pagos/:paymentId/comprobante`: descarga protegida; no existe directorio estático.
 
 Los importes se expresan en centavos. Un cobro `PARCIAL` nunca detiene el tiempo ni libera la mesa. Un cobro `TOTAL` fija el final facturable, incluye todo lo pendiente y libera la mesa únicamente con saldo cero.
+
+ADMIN y CAJERO pueden ajustar el importe de tiempo únicamente con la sesión detenida en `POR_COBRAR`. El sistema conserva los segundos reales, el importe calculado, el aplicado, la diferencia, el motivo, el responsable y la fecha; el ajuste no modifica segmentos históricos.
 
 La publicación `cuenta:actualizada` usa un outbox PostgreSQL que se procesa después del commit y se emite por Socket.io a la sala aislada del establecimiento.
 

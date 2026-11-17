@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ApiError, submitTransfer } from '../api.js';
+import { adjustAccountTimeCharge, ApiError, submitTransfer } from '../api.js';
 import { buildPayment, calculateSelectedAmount, formatMoney, newIdempotencyKey } from '../payment.js';
 
 const emptyItems = {};
 
-export default function PaymentForm({ account, token, sessionId, onPaid, onConflict }) {
+export default function PaymentForm({ account, token, sessionId, onPaid, onConflict, onAccountUpdated }) {
   const [mode, setMode] = useState('TOTAL');
   const [items, setItems] = useState(emptyItems);
   const [timeCents, setTimeCents] = useState(0);
@@ -16,6 +16,11 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState(null);
   const [idempotencyKey, setIdempotencyKey] = useState(null);
+  const [timeChargeValue, setTimeChargeValue] = useState('');
+  const [timeAdjustmentReason, setTimeAdjustmentReason] = useState('');
+  const [adjustingTime, setAdjustingTime] = useState(false);
+  const [adjustmentError, setAdjustmentError] = useState(null);
+  const [adjustmentMessage, setAdjustmentMessage] = useState('');
 
   useEffect(() => {
     if (!receipt) {
@@ -36,14 +41,29 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
     setVerified(false);
     setError(null);
     setIdempotencyKey(null);
+    setTimeChargeValue(((account.tiempo_cobrado_centavos ?? account.tiempo_saldo_centavos
+      + account.tiempo_pagado_centavos) / 100).toFixed(2));
+    setTimeAdjustmentReason('');
+    setAdjustmentError(null);
   }, [account.sesion_id, account.version]);
+
+  const currentTimeCharge = account.tiempo_cobrado_centavos
+    ?? account.tiempo_saldo_centavos + account.tiempo_pagado_centavos;
+  const calculatedTimeCharge = account.tiempo_calculado_centavos ?? currentTimeCharge;
+  const requestedTimeCharge = timeChargeValue.trim() === ''
+    ? null : Math.round(Number(timeChargeValue) * 100);
+  const validRequestedTime = Number.isSafeInteger(requestedTimeCharge)
+    && requestedTimeCharge >= 0 && requestedTimeCharge <= 1000000000;
+  const adjustmentChanged = validRequestedTime && requestedTimeCharge !== currentTimeCharge;
+  const adjustmentNeedsReason = validRequestedTime && requestedTimeCharge !== calculatedTimeCharge;
 
   const amount = useMemo(
     () => calculateSelectedAmount(account, mode, items, timeCents),
     [account, mode, items, timeCents],
   );
   const hasPartialSelection = timeCents > 0 || Object.values(items).some(Boolean);
-  const canSubmit = Boolean(receipt && verified && amount > 0 && (mode === 'TOTAL' || hasPartialSelection) && !submitting);
+  const canSubmit = Boolean(receipt && verified && amount > 0 && (mode === 'TOTAL' || hasPartialSelection)
+    && !submitting && !adjustmentChanged);
 
   function changed(action) {
     setIdempotencyKey(null);
@@ -92,11 +112,65 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
     }
   }
 
+  async function handleTimeAdjustment() {
+    if (!adjustmentChanged || (adjustmentNeedsReason && timeAdjustmentReason.trim().length < 3)) return;
+    setAdjustingTime(true);
+    setAdjustmentError(null);
+    setAdjustmentMessage('');
+    try {
+      const updated = await adjustAccountTimeCharge(token, sessionId, {
+        version_cuenta: account.version,
+        monto_tiempo_centavos: requestedTimeCharge,
+        ...(adjustmentNeedsReason ? { motivo: timeAdjustmentReason.trim() } : {}),
+      });
+      setAdjustmentMessage(adjustmentNeedsReason
+        ? 'Monto de tiempo actualizado y auditado.' : 'Monto de tiempo restaurado al cálculo original.');
+      onAccountUpdated?.(updated);
+    } catch (requestError) {
+      setAdjustmentError(requestError instanceof ApiError
+        ? requestError : new ApiError(0, 'ERROR_INESPERADO', 'No se pudo ajustar el importe de tiempo.'));
+    } finally {
+      setAdjustingTime(false);
+    }
+  }
+
   return (
     <form className="card payment-card" onSubmit={handleSubmit} aria-labelledby="payment-title">
       <div className="section-heading">
         <div><span className="eyebrow">Transferencia bancaria</span><h2 id="payment-title">Registrar cobro</h2></div>
       </div>
+
+      {account.estado_sesion === 'POR_COBRAR' && (
+        <section className="time-adjustment" aria-labelledby="time-adjustment-title">
+          <div>
+            <h3 id="time-adjustment-title">Monto de tiempo a cobrar</h3>
+            <small>Tiempo real: {formatMoney(calculatedTimeCharge)} calculados. El reloj y sus segundos no se modificarán.</small>
+          </div>
+          <div className="field-row">
+            <label htmlFor="time-charge">Valor final</label>
+            <input id="time-charge" type="number" inputMode="decimal" min="0" max="10000000" step="0.01"
+              value={timeChargeValue} onChange={(event) => {
+                setTimeChargeValue(event.target.value); setAdjustmentError(null); setAdjustmentMessage('');
+              }} />
+            <span>Calculado: {formatMoney(calculatedTimeCharge)}</span>
+          </div>
+          {adjustmentNeedsReason && (
+            <label className="field" htmlFor="time-adjustment-reason">
+              Motivo obligatorio
+              <textarea id="time-adjustment-reason" minLength="3" maxLength="500"
+                value={timeAdjustmentReason} onChange={(event) => setTimeAdjustmentReason(event.target.value)} />
+            </label>
+          )}
+          <button className="secondary-button" type="button" onClick={handleTimeAdjustment}
+            disabled={!adjustmentChanged || !validRequestedTime
+              || (adjustmentNeedsReason && timeAdjustmentReason.trim().length < 3) || adjustingTime}>
+            {adjustingTime ? 'Guardando ajuste…' : 'Guardar monto de tiempo'}
+          </button>
+          {adjustmentChanged && <small className="pending-adjustment">Guarde este monto antes de registrar el cobro.</small>}
+          {adjustmentMessage && <div className="alert alert-success" role="status">{adjustmentMessage}</div>}
+          {adjustmentError && <div className="alert alert-error" role="alert">{adjustmentError.message}</div>}
+        </section>
+      )}
 
       <fieldset className="mode-switch">
         <legend>Tipo de cobro</legend>

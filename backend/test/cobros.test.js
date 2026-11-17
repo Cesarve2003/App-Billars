@@ -34,6 +34,7 @@ const secret = 'secreto-de-integracion-con-mas-de-32-caracteres';
 const jwtConfig = { secret, issuer: 'test', audience: 'pos-test' };
 const migrationPaths = [
   '001_cobros.sql', '002_segmentos_sesion.sql', '003_turnos_caja.sql', '004_anulaciones_consumo.sql',
+  '005_ajuste_importe_tiempo.sql',
 ].map((name) =>
   join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'db', 'migrations', name));
 
@@ -422,6 +423,71 @@ test('corrige consumos con motivo y siempre repone el stock', async (t) => {
   ]);
   const annulments = await context.db.query('SELECT tipo,motivo FROM consumo_anulaciones ORDER BY anulado_en,consumo_id');
   assert.deepEqual(annulments.rows.map((row) => row.tipo), ['NO_ENTREGADO', 'NO_ENTREGADO']);
+});
+
+test('ADMIN y CAJERO ajustan el monto de tiempo detenido sin alterar los segundos reales', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const cashierToken = token(ids.cashier, ids.tenant, 'CAJERO');
+  let account = await getAccount(context.app);
+  await request(context.app).patch(`/api/sesiones/${ids.session}/cuenta/tiempo`)
+    .set('Authorization', `Bearer ${cashierToken}`)
+    .send({ version_cuenta: account.version, monto_tiempo_centavos: 600, motivo: 'Redondeo autorizado' })
+    .expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'SESION_NO_DETENIDA'));
+
+  await context.db.query(`UPDATE sesiones_juego SET estado='POR_COBRAR',
+    hora_inicio='2026-11-17T10:00:00.000Z', hora_fin_facturable='2026-11-17T11:02:00.000Z'
+    WHERE id=$1`, [ids.session]);
+  account = await getAccount(context.app);
+  assert.equal(account.segundos_facturables, 3720);
+  assert.equal(account.tiempo_calculado_centavos, 620);
+
+  await request(context.app).patch(`/api/sesiones/${ids.session}/cuenta/tiempo`)
+    .set('Authorization', `Bearer ${cashierToken}`)
+    .send({ version_cuenta: account.version, monto_tiempo_centavos: 600 })
+    .expect(400)
+    .expect(({ body }) => assert.equal(body.error.code, 'MOTIVO_REQUERIDO'));
+
+  const adjusted = await request(context.app).patch(`/api/sesiones/${ids.session}/cuenta/tiempo`)
+    .set('Authorization', `Bearer ${cashierToken}`)
+    .send({
+      version_cuenta: account.version, monto_tiempo_centavos: 600,
+      motivo: 'Se cobran solamente sesenta minutos',
+    }).expect(200);
+  assert.equal(adjusted.body.cuenta.segundos_facturables, 3720);
+  assert.equal(adjusted.body.cuenta.tiempo_calculado_centavos, 620);
+  assert.equal(adjusted.body.cuenta.tiempo_cobrado_centavos, 600);
+  assert.equal(adjusted.body.cuenta.tiempo_ajuste_centavos, -20);
+  assert.equal(adjusted.body.cuenta.saldo_centavos, 600);
+  assert.equal(adjusted.body.cuenta.tiempo_ajustado_por, ids.cashier);
+
+  const payment = await transfer(context, {
+    modo: 'TOTAL', version_cuenta: adjusted.body.cuenta.version,
+    monto_esperado_centavos: 600,
+    verificado_visualmente: true, monto_tiempo_centavos: 0, items: [],
+  }, '60000000-0000-4000-8000-000000000010').expect(201);
+  assert.equal(payment.body.monto_centavos, 600);
+  assert.equal(payment.body.tiempo.segundos_reales, 3720);
+  assert.equal(payment.body.tiempo.importe_calculado_centavos, 620);
+  assert.equal(payment.body.tiempo.importe_cobrado_centavos, 600);
+  assert.equal(payment.body.tiempo.diferencia_centavos, -20);
+  assert.equal(payment.body.cuenta.estado_sesion, 'FINALIZADA');
+
+  const saved = await context.db.query(`SELECT tiempo_calculado_ajuste_centavos,
+    tiempo_aplicado_centavos,tiempo_ajuste_diferencia_centavos,tiempo_ajuste_motivo,
+    tiempo_ajustado_por FROM sesiones_juego WHERE id=$1`, [ids.session]);
+  assert.deepEqual(saved.rows[0], {
+    tiempo_calculado_ajuste_centavos: 620,
+    tiempo_aplicado_centavos: 600,
+    tiempo_ajuste_diferencia_centavos: -20,
+    tiempo_ajuste_motivo: 'Se cobran solamente sesenta minutos',
+    tiempo_ajustado_por: ids.cashier,
+  });
+  const audit = await context.db.query("SELECT datos FROM auditoria WHERE accion='IMPORTE_TIEMPO_AJUSTADO'");
+  const data = typeof audit.rows[0].datos === 'string' ? JSON.parse(audit.rows[0].datos) : audit.rows[0].datos;
+  assert.equal(data.importe_calculado_centavos, 620);
+  assert.equal(data.importe_aplicado_centavos, 600);
 });
 
 test('rechaza cualquier cobro cuando el personal no tiene turno de caja abierto', async (t) => {

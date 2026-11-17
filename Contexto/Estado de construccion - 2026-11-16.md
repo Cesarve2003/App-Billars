@@ -26,6 +26,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 18. Comandas de bebidas desde cada mesa, con cierre automático del formulario tras confirmar.
 19. Corrección auditada de consumos con motivo y reposición automática de inventario.
 20. Movimiento compensatorio Kardex por cada bebida retirada de la cuenta; la merma queda como flujo separado pendiente.
+21. Ajuste manual del importe de tiempo para ADMIN y CAJERO, conservando segundos, cálculo original, diferencia, motivo, responsable y auditoría.
 
 ## Persistencia local
 
@@ -33,13 +34,14 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 - `001_cobros.sql` está congelada. La primera evolución se aplicó como `002_segmentos_sesion.sql`, que incorpora segmentos históricos y migra sesiones preexistentes.
 - `003_turnos_caja.sql` agrega turnos, movimientos y vínculo trazable desde cada pago al turno del cajero.
 - `004_anulaciones_consumo.sql` conserva anulaciones sin borrar consumos ni movimientos históricos.
+- `005_ajuste_importe_tiempo.sql` agrega el importe aplicado y sus metadatos de auditoría sin modificar segmentos ni tiempos existentes.
 - El bootstrap local crea solo `App Billars` y el ADMIN técnico. No crea mesas, productos, sesiones ni transacciones ficticias.
 - PostgreSQL local es la autoridad operativa prevista; la sincronización cloud se implementará posteriormente mediante outbox/inbox e idempotencia.
 
 ## Validación ejecutada
 
-- Backend: 14 pruebas integradas aprobadas, incluidas anulaciones con y sin reposición.
-- Frontend: 21 pruebas aprobadas en 9 archivos.
+- Backend: 15 pruebas integradas aprobadas, incluido el ajuste de 62 minutos calculados a un cobro manual de 60 minutos.
+- Frontend: 24 pruebas aprobadas en 9 archivos.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.
 - Flujo comprobado contra PostgreSQL real: crear mesa temporal, abrir sesión programada, pausar, reanudar, extender, agregar/retirar jugador y detener.

@@ -28,4 +28,36 @@ describe('PaymentForm', () => {
     await user.type(screen.getByLabelText('Cantidad de Agua'), '2');
     expect(screen.getByText(/monto esperado/i).nextElementSibling).toHaveTextContent(/5,50/);
   });
+
+  it('guarda un monto manual de tiempo con motivo antes del cobro', async () => {
+    const user = userEvent.setup();
+    const adjustedAccount = {
+      ...account, estado_sesion: 'POR_COBRAR', version: 4,
+      tiempo_cobrado_centavos: 500, tiempo_ajuste_centavos: -100,
+      tiempo_ajuste_motivo: 'Se cobran cincuenta minutos', saldo_centavos: 900,
+    };
+    const fetchMock = vi.fn(async (_url, options) => ({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({ cuenta: adjustedAccount }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const onAccountUpdated = vi.fn();
+    render(<PaymentForm account={{ ...account, estado_sesion: 'POR_COBRAR' }} token="jwt"
+      sessionId={account.sesion_id} onPaid={vi.fn()} onAccountUpdated={onAccountUpdated} />);
+
+    const amount = screen.getByLabelText('Valor final');
+    await user.clear(amount);
+    await user.type(amount, '5.00');
+    await user.type(screen.getByLabelText('Motivo obligatorio'), 'Se cobran cincuenta minutos');
+    await user.click(screen.getByRole('button', { name: 'Guardar monto de tiempo' }));
+
+    expect(onAccountUpdated).toHaveBeenCalledWith(adjustedAccount);
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toEqual({
+      version_cuenta: 3, monto_tiempo_centavos: 500,
+      motivo: 'Se cobran cincuenta minutos',
+    });
+  });
 });
