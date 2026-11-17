@@ -19,7 +19,7 @@ Las mesas y el catálogo se configuran desde el POS. No ejecute nuevamente `001_
 
 ## API POS
 
-Todas las rutas requieren `Authorization: Bearer <JWT>` de un `ADMIN` o `CAJERO` activo del establecimiento incluido en el token.
+Las rutas POS requieren `Authorization: Bearer <JWT>` de un `ADMIN` o `CAJERO` activo del establecimiento incluido en el token. El historial personal admite `CLIENTE`, pero usa rutas separadas y aplica el vínculo de propiedad en PostgreSQL.
 
 ### Mesas y sesiones
 
@@ -64,6 +64,14 @@ Los importes se expresan en centavos. Un cobro `PARCIAL` nunca detiene el tiempo
 ADMIN y CAJERO pueden ajustar el importe de tiempo únicamente con la sesión detenida en `POR_COBRAR`. El sistema conserva los segundos reales, el importe calculado, el aplicado, la diferencia, el motivo, el responsable y la fecha; el ajuste no modifica segmentos históricos.
 
 La publicación `cuenta:actualizada` usa un outbox PostgreSQL que se procesa después del commit y se emite por Socket.io a la sala aislada del establecimiento.
+
+### Historiales
+
+- `GET /api/historial/:tipo`: ADMIN y CAJERO; tipos `sesiones`, `cobros`, `consumos`, `inventario`, `caja` y `auditoria`.
+- `GET /api/mi-historial/:tipo`: solo CLIENTE; tipos `sesiones` y `cobros` vinculados mediante `sesion_jugadores.usuario_id`.
+- Filtros comunes: `desde`, `hasta`, `limite` (máximo 100) y `offset`.
+
+Un CLIENTE no puede acceder a `/api/historial`, aunque manipule la URL o la interfaz. Su historial no incluye otros jugadores, caja, Kardex ni auditoría interna.
 
 ## Pruebas
 

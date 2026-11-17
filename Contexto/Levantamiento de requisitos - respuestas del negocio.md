@@ -424,14 +424,16 @@ El alcance completo incluye local-first, sincronización cloud, POS offline, inv
 | Portabilidad | Cliente descarga perfil, sesiones, historial y recibos propios |
 | Pagos/caja/Kardex | Conservar cinco años |
 | Auditoría sensible | Conservar cinco años |
-| Evidencias históricas | Solo ADMIN puede consultar |
+| Historial operativo en POS | ADMIN y CAJERO pueden consultar todos los registros del establecimiento |
+| Historial en app cliente | Solo sesiones, cobros y recibos vinculados al propio usuario |
 
 ### Consecuencias técnicas
 
 - La imagen opcional de transferencia se purga a los seis meses; número, importe, responsable y demás metadatos financieros permanecen cinco años.
 - Anonimizar desvincula nombre, correo, teléfono, avatar y tokens; no borra movimientos financieros ni rompe integridad referencial.
 - Exportación autenticada, temporal y protegida; registrar quién la solicitó/generó.
-- CAJERO ve evidencia durante el flujo de validación de su turno, pero no navega el archivo histórico una vez cerrado.
+- ADMIN y CAJERO pueden navegar el historial operativo completo desde el POS, incluidos comprobantes protegidos.
+- CLIENTE usa un endpoint personal separado; el servidor exige su vínculo con `sesion_jugadores.usuario_id` y nunca confía en un identificador enviado por la app para decidir la propiedad.
 
 ## Bloque 22 — Dispositivos y servicios externos
 

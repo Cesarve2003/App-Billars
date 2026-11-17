@@ -204,6 +204,23 @@ export async function getCurrentCashShift(token) {
   return (await authorizedJson('/api/caja/turno-actual', token))?.turno ?? null;
 }
 
+export async function getStaffHistory(token, type, filters = {}) {
+  const query = new URLSearchParams();
+  if (filters.desde) query.set('desde', filters.desde);
+  if (filters.hasta) query.set('hasta', filters.hasta);
+  query.set('limite', String(filters.limite ?? 25));
+  query.set('offset', String(filters.offset ?? 0));
+  return authorizedJson(`/api/historial/${encodeURIComponent(type)}?${query}`, token);
+}
+
+export async function getPaymentReceipt(token, paymentId) {
+  const response = await fetch(`${apiConfig.baseUrl}/api/pagos/${encodeURIComponent(paymentId)}/comprobante`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) throw toApiError(response.status, await parseResponse(response));
+  return response.blob();
+}
+
 export async function openCashShift(token, fondoInicialCentavos) {
   return (await authorizedJson('/api/caja/turnos', token, {
     method: 'POST', body: JSON.stringify({ fondo_inicial_centavos: fondoInicialCentavos }),

@@ -15,3 +15,12 @@ export function validateBody(schema) {
     } catch (error) { next(error); }
   };
 }
+
+export function validateQuery(schema) {
+  return (req, _res, next) => {
+    try {
+      req.validatedQuery = schema.parse(req.query);
+      next();
+    } catch (error) { next(error); }
+  };
+}

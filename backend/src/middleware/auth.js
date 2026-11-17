@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { AppError, assert } from '../errors.js';
 
-const ROLES = new Set(['ADMIN', 'CAJERO']);
+const ROLES = new Set(['ADMIN', 'CAJERO', 'CLIENTE']);
 
 function bearerToken(header = '') {
   const match = /^Bearer\s+(.+)$/i.exec(header);
@@ -19,7 +19,7 @@ export function authenticate(pool, jwtConfig) {
       });
       assert(typeof claims.sub === 'string' && typeof claims.establecimiento_id === 'string'
         && typeof claims.rol === 'string' && ROLES.has(claims.rol),
-      401, 'TOKEN_INVALIDO', 'El token no contiene una identidad POS válida.');
+      401, 'TOKEN_INVALIDO', 'El token no contiene una identidad válida.');
       const { rows } = await pool.query(`
         SELECT ue.rol
         FROM usuarios_establecimientos ue

@@ -27,6 +27,8 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 19. Corrección auditada de consumos con motivo y reposición automática de inventario.
 20. Movimiento compensatorio Kardex por cada bebida retirada de la cuenta; la merma queda como flujo separado pendiente.
 21. Ajuste manual del importe de tiempo para ADMIN y CAJERO, conservando segundos, cálculo original, diferencia, motivo, responsable y auditoría.
+22. Pantalla de historiales para ADMIN/CAJERO: sesiones, cobros, consumos, inventario, caja y auditoría, con fechas y paginación.
+23. Endpoint personal para CLIENTE, limitado en servidor a sesiones y cobros vinculados a su propio usuario.
 
 ## Persistencia local
 
@@ -40,8 +42,8 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 
 ## Validación ejecutada
 
-- Backend: 15 pruebas integradas aprobadas, incluido el ajuste de 62 minutos calculados a un cobro manual de 60 minutos.
-- Frontend: 24 pruebas aprobadas en 9 archivos.
+- Backend: 16 pruebas integradas aprobadas, incluidos el ajuste manual y el aislamiento del historial de CLIENTE.
+- Frontend: 26 pruebas aprobadas en 10 archivos.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.
 - Flujo comprobado contra PostgreSQL real: crear mesa temporal, abrir sesión programada, pausar, reanudar, extender, agregar/retirar jugador y detener.

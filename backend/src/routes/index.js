@@ -7,9 +7,10 @@ import { createConfigurationController } from '../controllers/configuracion.js';
 import { createCatalogController } from '../controllers/catalogo.js';
 import { createSessionController } from '../controllers/sesiones.js';
 import { createCashController } from '../controllers/caja.js';
+import { createHistoryController } from '../controllers/historial.js';
 import { AppError } from '../errors.js';
 import { authenticate, requireRoles } from '../middleware/auth.js';
-import { validateBody, validateParams } from '../middleware/validate.js';
+import { validateBody, validateParams, validateQuery } from '../middleware/validate.js';
 import {
   cancelConsumptionSchema, consumptionParamsSchema, consumptionSchema, paymentParamsSchema, sessionParamsSchema,
   timeChargeAdjustmentSchema,
@@ -27,6 +28,9 @@ import {
   reasonSchema, sessionOperationParamsSchema, tableSessionParamsSchema,
 } from '../validators/sesiones.js';
 import { cashMovementSchema, closeShiftSchema, openShiftSchema, shiftParamsSchema } from '../validators/caja.js';
+import {
+  historyQuerySchema, personalHistoryParamsSchema, staffHistoryParamsSchema,
+} from '../validators/historial.js';
 
 export function createApiRouter(dependencies) {
   const router = Router();
@@ -37,6 +41,7 @@ export function createApiRouter(dependencies) {
   const catalog = createCatalogController(dependencies);
   const sessions = createSessionController(dependencies);
   const cash = createCashController(dependencies);
+  const history = createHistoryController(dependencies);
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: dependencies.maxReceiptBytes, files: 1, fields: 2, fieldSize: 128 * 1024 },
@@ -49,7 +54,11 @@ export function createApiRouter(dependencies) {
   });
 
   router.use(authenticate(dependencies.pool, dependencies.jwt));
+  router.get('/mi-historial/:tipo', requireRoles('CLIENTE'),
+    validateParams(personalHistoryParamsSchema), validateQuery(historyQuerySchema), history.personal);
   router.use(requireRoles('ADMIN', 'CAJERO'));
+  router.get('/historial/:tipo', validateParams(staffHistoryParamsSchema),
+    validateQuery(historyQuerySchema), history.staff);
   router.get('/configuracion/establecimiento', configuration.getEstablishment);
   router.patch('/configuracion/establecimiento', requireRoles('ADMIN'),
     validateBody(establishmentConfigurationSchema), configuration.patchEstablishment);

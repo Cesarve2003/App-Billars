@@ -20,6 +20,8 @@ const ids = {
   otherTenant: '10000000-0000-4000-8000-000000000002',
   admin: '20000000-0000-4000-8000-000000000001',
   cashier: '20000000-0000-4000-8000-000000000003',
+  client: '20000000-0000-4000-8000-000000000004',
+  otherClient: '20000000-0000-4000-8000-000000000005',
   otherAdmin: '20000000-0000-4000-8000-000000000002',
   table: '30000000-0000-4000-8000-000000000001',
   secondTable: '30000000-0000-4000-8000-000000000002',
@@ -70,11 +72,13 @@ async function setup() {
   const db = new PGlite();
   for (const migrationPath of migrationPaths) await db.exec(await readFile(migrationPath, 'utf8'));
   await db.query(`INSERT INTO establecimientos (id,nombre) VALUES ($1,'Principal'),($2,'Otro')`, [ids.tenant, ids.otherTenant]);
-  await db.query(`INSERT INTO usuarios (id,nombre) VALUES ($1,'Admin'),($2,'Otro admin'),($3,'Cajero')`,
-    [ids.admin, ids.otherAdmin, ids.cashier]);
+  await db.query(`INSERT INTO usuarios (id,nombre) VALUES
+    ($1,'Admin'),($2,'Otro admin'),($3,'Cajero'),($4,'Cliente'),($5,'Otro cliente')`,
+  [ids.admin, ids.otherAdmin, ids.cashier, ids.client, ids.otherClient]);
   await db.query(`INSERT INTO usuarios_establecimientos (usuario_id,establecimiento_id,rol)
-    VALUES ($1,$3,'ADMIN'),($2,$4,'ADMIN'),($5,$3,'CAJERO')`,
-  [ids.admin, ids.otherAdmin, ids.tenant, ids.otherTenant, ids.cashier]);
+    VALUES ($1,$3,'ADMIN'),($2,$4,'ADMIN'),($5,$3,'CAJERO'),
+      ($6,$3,'CLIENTE'),($7,$3,'CLIENTE')`,
+  [ids.admin, ids.otherAdmin, ids.tenant, ids.otherTenant, ids.cashier, ids.client, ids.otherClient]);
   await db.query(`INSERT INTO mesas (id,establecimiento_id,numero,estado) VALUES ($1,$2,1,'OCUPADA')`, [ids.table, ids.tenant]);
   await db.query(`INSERT INTO sesiones_juego
     (id,establecimiento_id,mesa_id,hora_inicio,tarifa_hora_centavos)
@@ -375,6 +379,51 @@ test('aísla las cuentas por establecimiento y exige membresía JWT activa', asy
     .set('Authorization', `Bearer ${token(ids.otherAdmin, ids.otherTenant)}`)
     .expect(404)
     .expect(({ body }) => assert.equal(body.error.code, 'SESION_NO_ENCONTRADA'));
+});
+
+test('el personal ve todo el historial y CLIENTE solo sus registros vinculados', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await addConsumption(context).expect(201);
+  await request(context.app).post('/api/catalogo/categorias')
+    .set('Authorization', `Bearer ${token()}`).send({ nombre: 'Historial prueba' }).expect(201);
+
+  const staff = await request(context.app).get('/api/historial/sesiones?limite=10&offset=0')
+    .set('Authorization', `Bearer ${token(ids.cashier, ids.tenant, 'CAJERO')}`).expect(200);
+  assert.equal(staff.body.tipo, 'sesiones');
+  assert.equal(staff.body.registros.length, 1);
+  assert.equal(staff.body.registros[0].numero_mesa, 1);
+
+  const inventory = await request(context.app).get('/api/historial/inventario?limite=10&offset=0')
+    .set('Authorization', `Bearer ${token()}`).expect(200);
+  assert.equal(inventory.body.registros[0].tipo, 'SALIDA_POS');
+  const audits = await request(context.app).get('/api/historial/auditoria?limite=10&offset=0')
+    .set('Authorization', `Bearer ${token()}`).expect(200);
+  assert.ok(audits.body.registros.some((row) => row.accion === 'CATEGORIA_CREADA'));
+
+  const clientToken = token(ids.client, ids.tenant, 'CLIENTE');
+  await request(context.app).get('/api/historial/sesiones')
+    .set('Authorization', `Bearer ${clientToken}`).expect(403);
+  const empty = await request(context.app).get('/api/mi-historial/sesiones')
+    .set('Authorization', `Bearer ${clientToken}`).expect(200);
+  assert.equal(empty.body.registros.length, 0);
+
+  await context.db.query(`INSERT INTO sesion_jugadores
+    (id,sesion_id,establecimiento_id,usuario_id,alias)
+    VALUES ('70000000-0000-4000-8000-000000000001',$1,$2,$3,'Cliente móvil')`,
+  [ids.session, ids.tenant, ids.client]);
+  const personal = await request(context.app).get('/api/mi-historial/sesiones?limite=5')
+    .set('Authorization', `Bearer ${clientToken}`).expect(200);
+  assert.equal(personal.body.registros.length, 1);
+  assert.equal(personal.body.registros[0].alias, 'Cliente móvil');
+  assert.equal(personal.body.registros[0].numero_mesa, 1);
+  assert.equal(Object.hasOwn(personal.body.registros[0], 'jugadores_alias'), false);
+
+  const otherPersonal = await request(context.app).get('/api/mi-historial/sesiones')
+    .set('Authorization', `Bearer ${token(ids.otherClient, ids.tenant, 'CLIENTE')}`).expect(200);
+  assert.equal(otherPersonal.body.registros.length, 0);
+  await request(context.app).get('/api/mi-historial/cobros')
+    .set('Authorization', `Bearer ${clientToken}`).expect(200);
 });
 
 test('registra consumo, stock y Kardex en una sola transacción', async (t) => {

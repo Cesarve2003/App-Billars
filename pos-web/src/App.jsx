@@ -7,6 +7,7 @@ import ConfigurationPage from './components/ConfigurationPage.jsx';
 import CatalogPage from './components/CatalogPage.jsx';
 import TablesPage from './components/TablesPage.jsx';
 import CashPage from './components/CashPage.jsx';
+import HistoryPage from './components/HistoryPage.jsx';
 
 const TOKEN_KEY = 'app-billars-pos-token';
 
@@ -74,6 +75,7 @@ export default function App() {
           <button className={screen === 'cobros' ? 'active' : ''} type="button" onClick={() => setScreen('cobros')}>Cobros</button>
           <button className={screen === 'caja' ? 'active' : ''} type="button" onClick={() => setScreen('caja')}>Caja</button>
           <button className={screen === 'catalogo' ? 'active' : ''} type="button" onClick={() => setScreen('catalogo')}>Catálogo</button>
+          <button className={screen === 'historiales' ? 'active' : ''} type="button" onClick={() => setScreen('historiales')}>Historiales</button>
           <button className={screen === 'configuracion' ? 'active' : ''} type="button" onClick={() => setScreen('configuracion')}>Configuración</button>
         </nav>
         <span className="api-indicator">API: {apiConfig.baseUrl || 'proxy local'}</span>
@@ -81,9 +83,9 @@ export default function App() {
 
       <main id="main">
         <section className="hero">
-          <span className="eyebrow">{screen === 'cobros' ? 'Cobro seguro' : screen === 'caja' ? 'Turno y arqueo' : screen === 'catalogo' ? 'Stock y Kardex' : screen === 'mesas' ? 'Operación en vivo' : 'Control del establecimiento'}</span>
-          <h1>{screen === 'cobros' ? 'Cobro y validación de transferencias' : screen === 'caja' ? 'Caja del personal' : screen === 'catalogo' ? 'Catálogo e inventario' : screen === 'mesas' ? 'Mesas y cronómetros' : 'Configuración administrativa'}</h1>
-          <p>{screen === 'cobros' ? 'Revise la cuenta y seleccione los conceptos del cobro.' : screen === 'caja' ? 'Abra su turno antes de cobrar y registre retiros, egresos y arqueo.' : screen === 'catalogo' ? 'Configure productos, proveedores, precios y existencias del local.' : screen === 'mesas' ? 'Controle sesiones libres o programadas, jugadores, pausas y extensiones.' : 'Administre los datos, la tarifa vigente y las mesas sin editar código.'}</p>
+          <span className="eyebrow">{screen === 'cobros' ? 'Cobro seguro' : screen === 'caja' ? 'Turno y arqueo' : screen === 'catalogo' ? 'Stock y Kardex' : screen === 'historiales' ? 'Trazabilidad completa' : screen === 'mesas' ? 'Operación en vivo' : 'Control del establecimiento'}</span>
+          <h1>{screen === 'cobros' ? 'Cobro y validación de transferencias' : screen === 'caja' ? 'Caja del personal' : screen === 'catalogo' ? 'Catálogo e inventario' : screen === 'historiales' ? 'Historiales del establecimiento' : screen === 'mesas' ? 'Mesas y cronómetros' : 'Configuración administrativa'}</h1>
+          <p>{screen === 'cobros' ? 'Revise la cuenta y seleccione los conceptos del cobro.' : screen === 'caja' ? 'Abra su turno antes de cobrar y registre retiros, egresos y arqueo.' : screen === 'catalogo' ? 'Configure productos, proveedores, precios y existencias del local.' : screen === 'historiales' ? 'Consulte sesiones, cobros, comandas, inventario, caja y acciones del personal.' : screen === 'mesas' ? 'Controle sesiones libres o programadas, jugadores, pausas y extensiones.' : 'Administre los datos, la tarifa vigente y las mesas sin editar código.'}</p>
         </section>
 
         <section className="access-bar card">
@@ -129,7 +131,7 @@ export default function App() {
             ) : <div className="card closed-card"><h2>Sesión finalizada</h2><p>El servidor no permite registrar más cobros en esta sesión.</p></div>}
           </div>
         )}
-        </> : screen === 'mesas' ? <TablesPage token={token.trim()} onCharge={openSessionCharge} /> : screen === 'caja' ? <CashPage token={token.trim()} /> : screen === 'catalogo' ? <CatalogPage token={token.trim()} /> : <ConfigurationPage token={token.trim()} />}
+        </> : screen === 'mesas' ? <TablesPage token={token.trim()} onCharge={openSessionCharge} /> : screen === 'caja' ? <CashPage token={token.trim()} /> : screen === 'catalogo' ? <CatalogPage token={token.trim()} /> : screen === 'historiales' ? <HistoryPage token={token.trim()} /> : <ConfigurationPage token={token.trim()} />}
       </main>
     </div>
   );

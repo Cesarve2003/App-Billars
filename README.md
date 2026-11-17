@@ -25,6 +25,8 @@ Implementado y probado actualmente:
 - El tiempo programado se congela al agotarse y la mesa continúa ocupada hasta saldar la cuenta.
 - Cálculo de tiempo exacto en segundos y redondeo monetario `half-up` al centavo.
 - Monto manual de tiempo para ADMIN/CAJERO con cálculo original, diferencia, motivo y responsable auditados.
+- Historiales paginados de sesiones, cobros, consumos, inventario, caja y auditoría para ADMIN/CAJERO.
+- Contrato de historial móvil aislado: CLIENTE solo consulta sesiones y cobros vinculados a su propio usuario.
 - Split Bill del tiempo por monto monetario libre.
 - Catálogo/consumo/Kardex y corte de cobro anterior como base evolutiva.
 - Tema visual Dark Luxury y contrato reemplazable `pos-web/public/logo.png`.
