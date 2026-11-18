@@ -33,6 +33,9 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 25. Autenticación POS real con correo/contraseña, refresh `HttpOnly` rotatorio, logout, renovación automática y cambio obligatorio de clave temporal.
 26. Gestión ADMIN de cajeros: crear, activar/desactivar y restablecer contraseña revocando sesiones anteriores.
 27. Identidad del cajero visible en la cabecera y eliminación del campo manual de JWT en el POS.
+28. Socket.io autenticado en el POS con reconexión al rotar el access token y proxy WebSocket de Vite.
+29. Eventos persistentes `mesas:actualizadas` para las nueve mutaciones de sesiones, emitidos después del `COMMIT`.
+30. Recarga automática de mesas, cuenta activa e historiales ante cambios de mesas, cuentas y pagos.
 
 ## Persistencia local
 
@@ -49,7 +52,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 ## Validación ejecutada
 
 - Backend: 17 pruebas integradas aprobadas, incluida la autenticación, rotación y administración de cajeros.
-- Frontend: 27 pruebas aprobadas en 11 archivos.
+- Frontend: 28 pruebas aprobadas en 11 archivos.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.
 - Flujo comprobado contra PostgreSQL real: crear mesa temporal, abrir sesión programada, pausar, reanudar, extender, agregar/retirar jugador y detener.
@@ -62,9 +65,9 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 ## Pendiente inmediato
 
 1. Autenticación de clientes con correo/contraseña y Google OAuth.
-2. Eventos Socket.io de cronómetro y actualización de mesa.
-3. Aplicación móvil Android y recepción visual de `pago:exitoso`.
-4. Notificaciones FCM.
+2. Aplicación móvil Android y recepción visual de `pago:exitoso`.
+3. Notificaciones FCM.
+4. Chat global cuando exista identidad móvil real.
 
 ## Riesgos y límites conocidos
 

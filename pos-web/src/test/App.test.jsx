@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '../App.jsx';
@@ -11,6 +11,7 @@ describe('App', () => {
   });
 
   it('carga una cuenta real mediante Authorization Bearer', async () => {
+    const realtime = createRealtimeHarness();
     const fetchMock = vi.fn(async (url) => {
       if (url.includes('/auth/refresh')) return {
         ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }),
@@ -30,7 +31,7 @@ describe('App', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     const user = userEvent.setup();
-    render(<App />);
+    render(<App socketFactory={realtime.factory} />);
     await user.click(await screen.findByRole('button', { name: 'Cobros' }));
     await user.type(screen.getByLabelText('ID de sesión'), account.sesion_id);
     await user.click(screen.getByRole('button', { name: 'Cargar cuenta' }));
@@ -38,6 +39,7 @@ describe('App', () => {
     expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining(`/api/sesiones/${account.sesion_id}/cuenta`), expect.objectContaining({
       headers: { Authorization: 'Bearer jwt-cajero' },
     }));
+    expect(realtime.factory).toHaveBeenCalledWith('jwt-cajero');
   });
 
   it('muestra el tratamiento específico de un 401', async () => {
@@ -49,10 +51,64 @@ describe('App', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     const user = userEvent.setup();
-    render(<App />);
+    render(<App socketFactory={createRealtimeHarness().factory} />);
     await user.type(await screen.findByLabelText('Correo electrónico'), 'cajero@app.local');
     await user.type(screen.getByLabelText('Contraseña'), 'incorrecta-2026');
     await user.click(screen.getByRole('button', { name: 'Ingresar al POS' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/correo o contraseña incorrectos/i);
   });
+
+  it('recarga mesas y la cuenta activa al recibir eventos Socket.io', async () => {
+    const realtime = createRealtimeHarness();
+    const fetchMock = vi.fn(async (url) => {
+      if (url.includes('/auth/refresh')) return jsonResponse({ access_token: 'jwt-live', usuario: {
+        id: 'user-live', nombre: 'Cajero', correo: 'cajero@app.local', rol: 'CAJERO',
+        establecimiento: 'App Billars', requiere_cambio_password: false,
+      } });
+      if (url.includes('/mesas/estado')) return jsonResponse({ mesas: [] });
+      if (url.includes(`/sesiones/${account.sesion_id}/cuenta`)) return jsonResponse({ cuenta: account });
+      throw new Error(`URL inesperada: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(<App socketFactory={realtime.factory} />);
+    expect(await screen.findByText('0 mesas activas')).toBeInTheDocument();
+    realtime.emit('mesas:actualizadas', { sesion_id: 'otra-sesion' });
+    await waitFor(() => expect(callsTo(fetchMock, '/mesas/estado')).toBe(2));
+
+    await user.click(screen.getByRole('button', { name: 'Cobros' }));
+    await user.type(screen.getByLabelText('ID de sesión'), account.sesion_id);
+    await user.click(screen.getByRole('button', { name: 'Cargar cuenta' }));
+    await screen.findByRole('heading', { name: 'Mesa 4' });
+    realtime.emit('cuenta:actualizada', { sesion_id: account.sesion_id });
+    await waitFor(() => expect(callsTo(fetchMock, `/sesiones/${account.sesion_id}/cuenta`)).toBe(2));
+  });
 });
+
+function jsonResponse(body, status = 200) {
+  return { ok: status >= 200 && status < 300, status,
+    headers: new Headers({ 'content-type': 'application/json' }), json: async () => body };
+}
+
+function callsTo(mock, path) {
+  return mock.mock.calls.filter(([url]) => url.includes(path)).length;
+}
+
+function createRealtimeHarness() {
+  const listeners = new Map();
+  const socket = {
+    on: vi.fn((event, listener) => {
+      const current = listeners.get(event) ?? [];
+      listeners.set(event, [...current, listener]);
+      return socket;
+    }),
+    disconnect: vi.fn(),
+  };
+  return {
+    socket,
+    factory: vi.fn(() => socket),
+    emit(event, payload) {
+      for (const listener of listeners.get(event) ?? []) listener(payload);
+    },
+  };
+}

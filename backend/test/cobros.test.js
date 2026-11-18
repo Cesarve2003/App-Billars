@@ -379,6 +379,15 @@ test('controla sesión programada, pausa no facturable, jugadores y cierre de ti
   }, clock);
   assert.equal(stopped.estado_sesion, 'POR_COBRAR');
   assert.equal(stopped.estado_mesa, 'OCUPADA');
+  const events = await context.db.query(`SELECT evento,payload FROM eventos_pendientes
+    WHERE establecimiento_id=$1 AND payload->>'sesion_id'=$2 ORDER BY creado_en`,
+  [ids.tenant, opened.sesion_id]);
+  assert.equal(events.rows.length, 7);
+  assert.ok(events.rows.every((row) => row.evento === 'mesas:actualizadas'));
+  assert.deepEqual(events.rows.map((row) => row.payload.cambio), [
+    'SESION_ABIERTA', 'SESION_PAUSADA', 'SESION_REANUDADA', 'JUGADOR_AGREGADO',
+    'JUGADOR_RETIRADO', 'SESION_EXTENDIDA', 'SESION_DETENIDA',
+  ]);
 });
 
 test('cambia modalidad conservando segmentos y cancela solo aperturas sin movimientos', async (t) => {

@@ -175,6 +175,8 @@ Estado: levantamiento general completado; base aprobada para iniciar construcci�
 - Avatares manuales requieren validación/normalización de imagen, límites, almacenamiento y capacidad de moderación por ADMIN.
 - El POS usa access token corto solo en memoria y refresh token opaco en cookie `HttpOnly`; la renovación automática evita cierres por inactividad sin crear JWT permanentes.
 - ADMIN crea, desactiva y restablece cajeros; cada clave temporal exige cambio antes de operar y la desactivación/reconfiguración revoca sesiones refresh.
+- El POS mantiene una conexión Socket.io autenticada y recarga desde PostgreSQL los datos canónicos al recibir eventos; el evento no reemplaza a la base como autoridad.
+- Las actualizaciones de mesas, cuentas y pagos se persisten en outbox dentro de la transacción y se emiten únicamente después del `COMMIT`.
 
 ## Bloque 9 — Aplicación móvil
 

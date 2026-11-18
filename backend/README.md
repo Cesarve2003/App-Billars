@@ -27,6 +27,14 @@ Las mesas y el catálogo se configuran desde el POS. No ejecute nuevamente `001_
 
 Las contraseñas usan `scrypt` con sal aleatoria. Las cuentas creadas o restablecidas deben cambiar la clave temporal antes de operar. Desactivar una membresía bloquea inmediatamente las rutas aunque exista un access token sin expirar.
 
+## Eventos en tiempo real
+
+Socket.io autentica cada conexión con el access token y asigna salas por establecimiento, sesión y usuario. Las mutaciones de sesiones, consumos, ajustes y pagos escriben primero en `eventos_pendientes` dentro de la misma transacción; el dispatcher emite únicamente después del `COMMIT`.
+
+- `mesas:actualizadas`: apertura, pausa, reanudación, extensión, cambio de modalidad, jugadores, detención y cancelación.
+- `cuenta:actualizada`: consumos, correcciones, ajustes del tiempo y pagos.
+- `pago:exitoso`: confirmación dirigida a los usuarios vinculados al pago.
+
 ## API POS
 
 Las rutas POS requieren `Authorization: Bearer <JWT>` de un `ADMIN` o `CAJERO` activo del establecimiento incluido en el token. El historial personal admite `CLIENTE`, pero usa rutas separadas y aplica el vínculo de propiedad en PostgreSQL.

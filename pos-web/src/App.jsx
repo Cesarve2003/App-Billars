@@ -11,8 +11,9 @@ import HistoryPage from './components/HistoryPage.jsx';
 import LoginPage from './components/LoginPage.jsx';
 import ChangePasswordPage from './components/ChangePasswordPage.jsx';
 import StaffPage from './components/StaffPage.jsx';
+import { connectPosSocket } from './realtime.js';
 
-export default function App() {
+export default function App({ socketFactory = connectPosSocket }) {
   const [auth, setAuth] = useState({ loading: true, token: '', user: null });
   const [sessionInput, setSessionInput] = useState('');
   const [activeSessionId, setActiveSessionId] = useState('');
@@ -21,9 +22,17 @@ export default function App() {
   const [error, setError] = useState(null);
   const [paymentResult, setPaymentResult] = useState(null);
   const [screen, setScreen] = useState('mesas');
+  const [socketStatus, setSocketStatus] = useState('disconnected');
+  const [realtimeRevision, setRealtimeRevision] = useState({ tables: 0, history: 0, account: 0 });
   const abortRef = useRef(null);
+  const realtimeAbortRef = useRef(null);
+  const activeSessionRef = useRef('');
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => () => {
+    abortRef.current?.abort();
+    realtimeAbortRef.current?.abort();
+  }, []);
+  useEffect(() => { activeSessionRef.current = activeSessionId; }, [activeSessionId]);
   useEffect(() => {
     refreshStaffSession().then(applyAuthentication)
       .catch(() => setAuth({ loading: false, token: '', user: null }));
@@ -35,6 +44,44 @@ export default function App() {
     const timer = setTimeout(() => refreshStaffSession().then(applyAuthentication).catch(handleExpired), delay);
     return () => clearTimeout(timer);
   }, [auth.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!auth.token || auth.user?.requiere_cambio_password) return undefined;
+    const socket = socketFactory(auth.token);
+    setSocketStatus('connecting');
+    socket.on('connect', () => setSocketStatus('connected'));
+    socket.on('disconnect', () => setSocketStatus('disconnected'));
+    socket.on('connect_error', () => setSocketStatus('disconnected'));
+
+    const refresh = (payload = {}) => setRealtimeRevision((current) => ({
+      tables: current.tables + 1,
+      history: current.history + 1,
+      account: payload.sesion_id && payload.sesion_id === activeSessionRef.current
+        ? current.account + 1 : current.account,
+    }));
+    socket.on('mesas:actualizadas', refresh);
+    socket.on('cuenta:actualizada', refresh);
+    socket.on('pago:exitoso', refresh);
+    return () => {
+      socket.disconnect();
+      setSocketStatus('disconnected');
+    };
+  }, [auth.token, auth.user?.requiere_cambio_password, socketFactory]);
+  useEffect(() => {
+    if (!realtimeRevision.account || !activeSessionId || !auth.token) return undefined;
+    realtimeAbortRef.current?.abort();
+    const controller = new AbortController();
+    realtimeAbortRef.current = controller;
+    getAccount(activeSessionId, auth.token, controller.signal)
+      .then((updated) => {
+        setAccount(updated);
+        setError(null);
+      })
+      .catch((requestError) => {
+        if (requestError.name !== 'AbortError') setError(requestError instanceof ApiError ? requestError
+          : new ApiError(0, 'RED_INDISPONIBLE', 'No se pudo actualizar la cuenta en tiempo real.'));
+      });
+    return () => controller.abort();
+  }, [realtimeRevision.account, activeSessionId, auth.token]);
 
   function applyAuthentication(result) {
     setAuth({ loading: false, token: result.access_token, user: result.usuario });
@@ -110,7 +157,7 @@ export default function App() {
           {auth.user.rol === 'ADMIN' && <button className={screen === 'personal' ? 'active' : ''} type="button" onClick={() => setScreen('personal')}>Personal</button>}
           <button className={screen === 'configuracion' ? 'active' : ''} type="button" onClick={() => setScreen('configuracion')}>Configuración</button>
         </nav>
-        <div className="active-user"><span><strong>{auth.user.nombre}</strong><small>{auth.user.rol} · {auth.user.establecimiento}</small></span><button className="compact-button" type="button" onClick={handleLogout}>Salir</button></div>
+        <div className="active-user"><span><strong>{auth.user.nombre}</strong><small>{auth.user.rol} · {auth.user.establecimiento} · {socketStatus === 'connected' ? 'En vivo' : 'Reconectando'}</small></span><button className="compact-button" type="button" onClick={handleLogout}>Salir</button></div>
       </header>
 
       <main id="main">
@@ -156,7 +203,7 @@ export default function App() {
             ) : <div className="card closed-card"><h2>Sesión finalizada</h2><p>El servidor no permite registrar más cobros en esta sesión.</p></div>}
           </div>
         )}
-        </> : screen === 'mesas' ? <TablesPage token={token} onCharge={openSessionCharge} /> : screen === 'caja' ? <CashPage token={token} /> : screen === 'catalogo' ? <CatalogPage token={token} /> : screen === 'historiales' ? <HistoryPage token={token} /> : screen === 'personal' ? <StaffPage token={token} /> : <ConfigurationPage token={token} />}
+        </> : screen === 'mesas' ? <TablesPage token={token} onCharge={openSessionCharge} refreshKey={realtimeRevision.tables} /> : screen === 'caja' ? <CashPage token={token} /> : screen === 'catalogo' ? <CatalogPage token={token} /> : screen === 'historiales' ? <HistoryPage token={token} refreshKey={realtimeRevision.history} /> : screen === 'personal' ? <StaffPage token={token} /> : <ConfigurationPage token={token} />}
       </main>
     </div>
   );

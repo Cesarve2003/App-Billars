@@ -12,6 +12,7 @@ Implementado y probado actualmente:
 - API Express con aislamiento por establecimiento y roles ADMIN/CAJERO.
 - Login POS con correo/contraseña, access token corto, refresh `HttpOnly`, rotación, logout y cambio obligatorio de claves temporales.
 - Gestión de cajeros por ADMIN: creación, activación/desactivación y restablecimiento de contraseña con revocación de sesiones.
+- Actualización en tiempo real mediante Socket.io para mesas, cuentas, pagos e historiales del POS.
 - Configuración del establecimiento y tarifa editable solo por ADMIN, con auditoría.
 - Configuración de mesas: creación, activación y mantenimiento con protección de mesas ocupadas.
 - Catálogo configurable: categorías, proveedores, productos, precios, costos y stock mínimo.

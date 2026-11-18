@@ -14,7 +14,7 @@ const formatDate = (value) => value ? new Intl.DateTimeFormat('es-EC', {
 const actionName = (value = '') => value.toLowerCase().replaceAll('_', ' ')
   .replace(/^./, (letter) => letter.toUpperCase());
 
-export default function HistoryPage({ token }) {
+export default function HistoryPage({ token, refreshKey = 0 }) {
   const [type, setType] = useState('sesiones');
   const [records, setRecords] = useState([]);
   const [pagination, setPagination] = useState({ limite: 25, offset: 0, hay_mas: false });
@@ -38,7 +38,7 @@ export default function HistoryPage({ token }) {
     } finally { setLoading(false); }
   }
 
-  useEffect(() => { load(); }, [token, type, filters, pagination.offset]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [token, type, filters, pagination.offset, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function selectType(nextType) {
     setType(nextType);

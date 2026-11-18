@@ -66,6 +66,7 @@ export async function openSession(pool, { actor, tableId, input }, clock = () =>
       mesa_id: tableId, modalidad: input.modalidad, duracion_programada_segundos: input.duracion_programada_segundos ?? null,
       hora_inicio: start.toISOString(), retroactivo: retroactive, jugadores: input.jugadores.length,
     });
+    await queueTableUpdate(client, actor.tenantId, id, tableId, 'SESION_ABIERTA');
     await client.query('COMMIT');
     return readSession(pool, id, actor.tenantId, clock);
   } catch (error) { await rollback(client); throw error; } finally { client.release(); }
@@ -95,6 +96,7 @@ export async function pauseSession(pool, { actor, sessionId, reason }, clock = (
     await client.query("UPDATE sesiones_juego SET estado='PAUSADA',version=version+1 WHERE id=$1 AND establecimiento_id=$2",
       [sessionId, actor.tenantId]);
     await audit(client, actor, 'SESION_PAUSADA', sessionId, { pausa_id: pauseId, motivo: reason });
+    await queueTableUpdate(client, actor.tenantId, sessionId, session.mesa_id, 'SESION_PAUSADA');
     await client.query('COMMIT');
     return readSession(pool, sessionId, actor.tenantId, clock);
   } catch (error) { await rollback(client); throw error; } finally { client.release(); }
@@ -115,6 +117,7 @@ export async function resumeSession(pool, { actor, sessionId }, clock = () => ne
     await client.query("UPDATE sesiones_juego SET estado='ACTIVA',version=version+1 WHERE id=$1 AND establecimiento_id=$2",
       [sessionId, actor.tenantId]);
     await audit(client, actor, 'SESION_REANUDADA', sessionId, { pausa_id: rows[0].id });
+    await queueTableUpdate(client, actor.tenantId, sessionId, session.mesa_id, 'SESION_REANUDADA');
     await client.query('COMMIT');
     return readSession(pool, sessionId, actor.tenantId, clock);
   } catch (error) { await rollback(client); throw error; } finally { client.release(); }
@@ -143,6 +146,7 @@ export async function extendSession(pool, { actor, sessionId, input }, clock = (
       segundos_agregados: input.segundos, duracion_anterior: session.duracion_programada_segundos,
       duracion_nueva: duration, motivo: input.motivo,
     });
+    await queueTableUpdate(client, actor.tenantId, sessionId, session.mesa_id, 'SESION_EXTENDIDA');
     await client.query('COMMIT');
     return readSession(pool, sessionId, actor.tenantId, clock);
   } catch (error) { await rollback(client); throw error; } finally { client.release(); }
@@ -191,6 +195,7 @@ export async function changeSessionModality(pool, { actor, sessionId, input }, c
       modalidad_anterior: session.modalidad, duracion_anterior: session.duracion_programada_segundos,
       modalidad_nueva: input.modalidad, duracion_nueva: duration, motivo: input.motivo,
     });
+    await queueTableUpdate(client, actor.tenantId, sessionId, session.mesa_id, 'SESION_MODALIDAD_CAMBIADA');
     await client.query('COMMIT');
     return readSession(pool, sessionId, actor.tenantId, clock);
   } catch (error) { await rollback(client); throw error; } finally { client.release(); }
@@ -213,6 +218,7 @@ export async function addPlayer(pool, { actor, sessionId, input }, clock = () =>
       (id,sesion_id,establecimiento_id,usuario_id,alias,entrada_en) VALUES ($1,$2,$3,$4,$5,$6)`,
     [id, sessionId, actor.tenantId, input.usuario_id ?? null, input.alias, clock()]);
     await audit(client, actor, 'JUGADOR_AGREGADO', id, { sesion_id: sessionId, alias: input.alias });
+    await queueTableUpdate(client, actor.tenantId, sessionId, session.mesa_id, 'JUGADOR_AGREGADO');
     await client.query('COMMIT');
     return readSession(pool, sessionId, actor.tenantId, clock);
   } catch (error) { await rollback(client); throw error; } finally { client.release(); }
@@ -222,7 +228,7 @@ export async function removePlayer(pool, { actor, sessionId, playerId }, clock =
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await findSession(client, sessionId, actor.tenantId, true);
+    const session = await findSession(client, sessionId, actor.tenantId, true);
     const { rows: count } = await client.query(`SELECT count(*)::int AS total FROM sesion_jugadores
       WHERE sesion_id=$1 AND establecimiento_id=$2 AND salida_en IS NULL`, [sessionId, actor.tenantId]);
     assert(count[0].total > 1, 409, 'MINIMO_JUGADORES', 'La sesión debe conservar al menos un jugador activo.');
@@ -231,6 +237,7 @@ export async function removePlayer(pool, { actor, sessionId, playerId }, clock =
     [clock(), playerId, sessionId, actor.tenantId]);
     assert(rows[0], 404, 'JUGADOR_NO_ENCONTRADO', 'El jugador activo no existe en esta sesión.');
     await audit(client, actor, 'JUGADOR_RETIRADO', playerId, { sesion_id: sessionId, alias: rows[0].alias });
+    await queueTableUpdate(client, actor.tenantId, sessionId, session.mesa_id, 'JUGADOR_RETIRADO');
     await client.query('COMMIT');
     return readSession(pool, sessionId, actor.tenantId, clock);
   } catch (error) { await rollback(client); throw error; } finally { client.release(); }
@@ -258,6 +265,7 @@ export async function stopSession(pool, { actor, sessionId }, clock = () => new 
     await client.query(`UPDATE sesion_jugadores SET salida_en=COALESCE(salida_en,$1)
       WHERE sesion_id=$2 AND establecimiento_id=$3`, [now, sessionId, actor.tenantId]);
     await audit(client, actor, 'SESION_DETENIDA', sessionId, { motivo: reason, hora_fin_facturable: now.toISOString() });
+    await queueTableUpdate(client, actor.tenantId, sessionId, session.mesa_id, 'SESION_DETENIDA');
     await client.query('COMMIT');
     return readSession(pool, sessionId, actor.tenantId, clock);
   } catch (error) { await rollback(client); throw error; } finally { client.release(); }
@@ -291,6 +299,7 @@ export async function cancelSession(pool, { actor, sessionId, reason }, clock = 
     await audit(client, actor, 'SESION_CANCELADA', sessionId, {
       mesa_id: session.mesa_id, motivo: reason, hora_cancelacion: now.toISOString(),
     });
+    await queueTableUpdate(client, actor.tenantId, sessionId, session.mesa_id, 'SESION_CANCELADA');
     await client.query('COMMIT');
     return readSession(pool, sessionId, actor.tenantId, clock);
   } catch (error) { await rollback(client); throw error; } finally { client.release(); }
@@ -300,6 +309,14 @@ function audit(client, actor, action, entityId, data) {
   return client.query(`INSERT INTO auditoria
     (id,establecimiento_id,usuario_id,accion,entidad_id,datos) VALUES ($1,$2,$3,$4,$5,$6)`,
   [randomUUID(), actor.tenantId, actor.userId, action, entityId, JSON.stringify(data)]);
+}
+
+function queueTableUpdate(client, tenantId, sessionId, tableId, change) {
+  const eventId = randomUUID();
+  return client.query(`INSERT INTO eventos_pendientes (id,establecimiento_id,evento,payload)
+    VALUES ($1,$2,'mesas:actualizadas',$3)`, [eventId, tenantId, JSON.stringify({
+    evento_id: eventId, sesion_id: sessionId, mesa_id: tableId, cambio: change,
+  })]);
 }
 
 async function rollback(client) {

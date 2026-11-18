@@ -10,7 +10,7 @@ function normalizeError(error) {
   return error instanceof ApiError ? error : new ApiError(0, 'RED_INDISPONIBLE', 'No se pudo conectar con el servidor.');
 }
 
-export default function TablesPage({ token, onCharge = () => {} }) {
+export default function TablesPage({ token, onCharge = () => {}, refreshKey = 0 }) {
   const [tables, setTables] = useState([]);
   const [opening, setOpening] = useState(null);
   const [openForm, setOpenForm] = useState({ modalidad: 'LIBRE', minutos: '60', jugadores: '' });
@@ -41,7 +41,7 @@ export default function TablesPage({ token, onCharge = () => {} }) {
     finally { setLoading(false); }
   }
 
-  useEffect(() => { load(); }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [token, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const timer = window.setInterval(() => setClockNow(Date.now()), 250);
     return () => window.clearInterval(timer);
