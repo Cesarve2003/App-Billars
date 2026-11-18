@@ -179,6 +179,7 @@ Estado: levantamiento general completado; base aprobada para iniciar construcci�
 - Las actualizaciones de mesas, cuentas y pagos se persisten en outbox dentro de la transacción y se emiten únicamente después del `COMMIT`.
 - La aplicación móvil usa Expo Router, mantiene el access token solo en memoria y reserva SecureStore para la futura credencial de renovación emitida por el proveedor real.
 - `GET /api/mi-mesa` resuelve la sesión desde `sesion_jugadores.usuario_id`; el cliente no envía ni elige un ID de sesión para consultar cuentas ajenas.
+- Firebase autentica la identidad del cliente; el backend verifica el ID token, exige correo verificado y emite su propio access token corto y refresh token rotatorio almacenado por la app en SecureStore.
 
 ## Bloque 9 — Aplicación móvil
 

@@ -4,8 +4,8 @@ Aplicación del cliente construida con Expo SDK 58, React Native y Expo Router.
 
 ## Incluido
 
-- Navegación protegida y sesión preparada para un proveedor de identidad real.
-- Refresh token preparado para almacenamiento cifrado con `expo-secure-store`; access token solo en memoria.
+- Firebase Authentication real para registro, correo verificado, ingreso y recuperación de contraseña.
+- Intercambio del ID token Firebase por una sesión propia: refresh token rotatorio en `expo-secure-store` y access token solo en memoria.
 - Consulta aislada de la mesa vinculada al usuario mediante `GET /api/mi-mesa`.
 - Cronómetro local proyectado desde la hora canónica del servidor.
 - Jugadores, consumos, saldo y pre-factura.
@@ -27,6 +27,8 @@ Configure `EXPO_PUBLIC_API_URL` según el dispositivo:
 
 La API debe escuchar en una interfaz accesible desde el dispositivo para pruebas LAN. No coloque secretos en variables `EXPO_PUBLIC_*`.
 
+Las variables `EXPO_PUBLIC_FIREBASE_*` son identificadores públicos de la aplicación Firebase. Nunca coloque una cuenta de servicio o clave privada en la aplicación móvil.
+
 ## Validación
 
 ```powershell
@@ -36,6 +38,19 @@ npx expo-doctor
 npx expo export --platform android
 ```
 
-## Identidad pendiente
+## Google Sign-In y development build
 
-No existe un login simulado. Las rutas de la aplicación están preparadas, pero Google OAuth, correo verificado, recuperación y renovación móvil se activarán cuando exista un proyecto Firebase y sus credenciales reales.
+Correo/contraseña, verificación y recuperación funcionan con Firebase JS SDK dentro de Expo Go. Google Sign-In usa `react-native-nitro-google-signin`, Android Credential Manager y una development build; no se simula dentro de Expo Go.
+
+El proyecto EAS es `@cesar20/app-billars-cliente`. `google-services.json` se mantiene fuera de Git y se carga en EAS como la variable de archivo secreta `GOOGLE_SERVICES_JSON`.
+
+```powershell
+# Expo Go, solo para probar funciones sin módulos nativos
+npm run start:go
+
+# Development build instalada, incluye Google Sign-In
+npm run start:dev-client
+
+# Crear APK de desarrollo en EAS
+npx eas-cli@latest build --platform android --profile development
+```

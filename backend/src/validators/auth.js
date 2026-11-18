@@ -10,6 +10,10 @@ export const loginSchema = z.object({
   establecimiento_id: uuid.optional(),
 }).strict();
 
+const authToken = z.string().trim().min(20).max(10000);
+export const firebaseClientLoginSchema = z.object({ id_token: authToken }).strict();
+export const clientRefreshSchema = z.object({ refresh_token: authToken }).strict();
+
 export const changePasswordSchema = z.object({
   password_actual: password,
   password_nuevo: password,

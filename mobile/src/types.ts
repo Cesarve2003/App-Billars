@@ -5,6 +5,13 @@ export type ClientUser = {
   rol: 'CLIENTE';
   establecimiento_id: string;
   establecimiento: string;
+  foto_url: string | null;
+};
+
+export type ClientSessionResponse = {
+  access_token: string;
+  refresh_token: string;
+  usuario: ClientUser;
 };
 
 export type Consumption = {

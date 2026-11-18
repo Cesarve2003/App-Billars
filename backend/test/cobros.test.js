@@ -40,6 +40,7 @@ const migrationPaths = [
   '005_ajuste_importe_tiempo.sql',
   '006_numero_comprobante_transferencia.sql',
   '007_autenticacion_personal.sql',
+  '008_autenticacion_clientes_firebase.sql',
 ].map((name) =>
   join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'db', 'migrations', name));
 
@@ -71,7 +72,7 @@ function token(userId = ids.admin, tenantId = ids.tenant, role = 'ADMIN') {
   });
 }
 
-async function setup() {
+async function setup({ firebaseIdentity } = {}) {
   const db = new PGlite();
   for (const migrationPath of migrationPaths) await db.exec(await readFile(migrationPath, 'utf8'));
   await db.query(`INSERT INTO establecimientos (id,nombre) VALUES ($1,'Principal'),($2,'Otro')`, [ids.tenant, ids.otherTenant]);
@@ -96,7 +97,17 @@ async function setup() {
   const storage = new MemoryStorage();
   const app = createApp({
     pool, storage, jwt: jwtConfig, maxReceiptBytes: 1024 * 1024,
-    origin: 'http://localhost:5173', rateLimit: false,
+    origin: 'http://localhost:5173', rateLimit: false, mobileTenantId: ids.tenant,
+    firebaseAuth: {
+      verifyIdToken: async (idToken) => {
+        if (idToken !== 'firebase-token-valido-para-pruebas') throw new Error('Token inválido.');
+        return firebaseIdentity ?? {
+          uid: 'firebase-cliente-nuevo', email: 'movil@example.com', email_verified: true,
+          name: 'Cliente Firebase', picture: 'https://example.com/avatar.png',
+          firebase: { sign_in_provider: 'password' },
+        };
+      },
+    },
   });
   const image = await sharp({ create: { width: 30, height: 30, channels: 3, background: '#eee' } }).png().toBuffer();
   return { db, pool, storage, app, image };
@@ -183,6 +194,42 @@ test('autentica, renueva y permite al ADMIN gestionar cuentas de cajero', async 
   const audits = await context.db.query(`SELECT accion FROM auditoria WHERE accion IN
     ('INICIO_SESION','CAJERO_CREADO','PASSWORD_CAMBIADO','CAJERO_DESACTIVADO')`);
   assert.ok(audits.rows.length >= 4);
+});
+
+test('intercambia una identidad Firebase verificada por una sesión CLIENTE rotatoria', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const logged = await request(context.app).post('/api/auth/cliente/firebase')
+    .send({ id_token: 'firebase-token-valido-para-pruebas' }).expect(200);
+  assert.equal(logged.body.usuario.rol, 'CLIENTE');
+  assert.equal(logged.body.usuario.correo, 'movil@example.com');
+  assert.equal(logged.body.usuario.foto_url, 'https://example.com/avatar.png');
+  assert.ok(logged.body.access_token);
+  assert.ok(logged.body.refresh_token);
+
+  await request(context.app).get('/api/mi-mesa')
+    .set('Authorization', `Bearer ${logged.body.access_token}`).expect(200)
+    .expect(({ body }) => assert.equal(body.sesion, null));
+  const persisted = await context.db.query(`SELECT u.firebase_uid,ue.rol FROM usuarios u
+    JOIN usuarios_establecimientos ue ON ue.usuario_id=u.id WHERE u.correo='movil@example.com'`);
+  assert.equal(persisted.rows[0].firebase_uid, 'firebase-cliente-nuevo');
+  assert.equal(persisted.rows[0].rol, 'CLIENTE');
+
+  const refreshed = await request(context.app).post('/api/auth/cliente/refresh')
+    .send({ refresh_token: logged.body.refresh_token }).expect(200);
+  assert.notEqual(refreshed.body.refresh_token, logged.body.refresh_token);
+  await request(context.app).post('/api/auth/cliente/logout')
+    .send({ refresh_token: refreshed.body.refresh_token }).expect(204);
+});
+
+test('rechaza una identidad Firebase cuyo correo no está verificado', async (t) => {
+  const context = await setup({ firebaseIdentity: {
+    uid: 'firebase-sin-verificar', email: 'pendiente@example.com', email_verified: false,
+  } });
+  t.after(() => context.db.close());
+  await request(context.app).post('/api/auth/cliente/firebase')
+    .send({ id_token: 'firebase-token-valido-para-pruebas' }).expect(403)
+    .expect(({ body }) => assert.equal(body.error.code, 'CORREO_NO_VERIFICADO'));
 });
 
 test('ADMIN configura establecimiento y tarifa con auditoría; CAJERO no puede editar', async (t) => {

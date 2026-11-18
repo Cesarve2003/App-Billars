@@ -1,13 +1,15 @@
 import { createContext, type PropsWithChildren, use, useEffect, useMemo, useState } from 'react';
 import { refreshTokenStore } from '@/lib/token-store';
-import type { ClientUser } from '@/types';
+import { logoutClientSession, refreshClientSession } from '@/lib/api';
+import { signOutIdentityProviders } from '@/lib/client-auth';
+import type { ClientSessionResponse, ClientUser } from '@/types';
 
 type Session = { accessToken: string; usuario: ClientUser };
 type SessionContextValue = {
   session: Session | null;
   loading: boolean;
   hasStoredCredential: boolean;
-  completeAuthentication: (session: Session, refreshToken: string) => Promise<void>;
+  completeAuthentication: (response: ClientSessionResponse) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -19,22 +21,40 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const [hasStoredCredential, setHasStoredCredential] = useState(false);
 
   useEffect(() => {
-    refreshTokenStore.read()
-      .then((token) => setHasStoredCredential(Boolean(token)))
-      .finally(() => setLoading(false));
+    let active = true;
+    refreshTokenStore.read().then(async (token) => {
+      if (!active) return;
+      setHasStoredCredential(Boolean(token));
+      if (!token) return;
+      try {
+        const response = await refreshClientSession(token);
+        if (!active) return;
+        await refreshTokenStore.save(response.refresh_token);
+        setSession({ accessToken: response.access_token, usuario: response.usuario });
+      } catch {
+        await refreshTokenStore.clear();
+        if (active) setHasStoredCredential(false);
+      }
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, []);
 
   const value = useMemo<SessionContextValue>(() => ({
     session, loading, hasStoredCredential,
-    completeAuthentication: async (authenticated, refreshToken) => {
-      await refreshTokenStore.save(refreshToken);
+    completeAuthentication: async (response) => {
+      await refreshTokenStore.save(response.refresh_token);
       setHasStoredCredential(true);
-      setSession(authenticated);
+      setSession({ accessToken: response.access_token, usuario: response.usuario });
     },
     signOut: async () => {
+      const refreshToken = await refreshTokenStore.read();
       await refreshTokenStore.clear();
       setHasStoredCredential(false);
       setSession(null);
+      await Promise.allSettled([
+        refreshToken ? logoutClientSession(refreshToken) : Promise.resolve(),
+        signOutIdentityProviders(),
+      ]);
     },
   }), [session, loading, hasStoredCredential]);
 

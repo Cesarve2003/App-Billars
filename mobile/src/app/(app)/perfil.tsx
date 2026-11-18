@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
 import { useClientData } from '@/context/client-data';
@@ -10,7 +10,9 @@ export default function ProfileScreen() {
   const { connected } = useClientData();
   if (!session) return null;
   return <Screen title="Perfil" subtitle="Identidad y estado de conexión">
-    <Card><View style={styles.avatar}><Text style={styles.avatarText}>{initials(session.usuario.nombre)}</Text></View>
+    <Card>{session.usuario.foto_url
+      ? <Image source={{ uri: session.usuario.foto_url }} style={styles.avatar} />
+      : <View style={styles.avatar}><Text style={styles.avatarText}>{initials(session.usuario.nombre)}</Text></View>}
       <Text style={styles.name}>{session.usuario.nombre}</Text><Text style={styles.muted}>{session.usuario.correo ?? 'Correo no disponible'}</Text>
       <View style={styles.detail}><Text style={styles.detailLabel}>Establecimiento</Text><Text style={styles.detailValue}>{session.usuario.establecimiento}</Text></View>
       <View style={styles.detail}><Text style={styles.detailLabel}>Tiempo real</Text><Text style={[styles.detailValue, connected && styles.connected]}>{connected ? 'Conectado' : 'Reconectando'}</Text></View></Card>

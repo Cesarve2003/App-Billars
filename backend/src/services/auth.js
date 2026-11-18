@@ -12,7 +12,7 @@ function publicUser(row) {
   return {
     id: row.id, nombre: row.nombre, correo: row.correo, rol: row.rol,
     establecimiento_id: row.establecimiento_id, establecimiento: row.establecimiento,
-    requiere_cambio_password: row.requiere_cambio_password,
+    requiere_cambio_password: row.requiere_cambio_password, foto_url: row.foto_url ?? null,
   };
 }
 
@@ -37,11 +37,16 @@ async function createRefresh(client, user, metadata, clock) {
   return { id, token, expires };
 }
 
+export async function issueSession(client, jwtConfig, user, metadata, clock = () => new Date()) {
+  const refresh = await createRefresh(client, user, metadata, clock);
+  return { accessToken: accessToken(user, jwtConfig), refresh, usuario: publicUser(user) };
+}
+
 export async function login(pool, jwtConfig, { input, metadata }, clock = () => new Date()) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const { rows } = await client.query(`SELECT u.id,u.nombre,u.correo,u.password_hash,
+    const { rows } = await client.query(`SELECT u.id,u.nombre,u.correo,u.foto_url,u.password_hash,
         u.requiere_cambio_password,u.activo,ue.establecimiento_id,ue.rol,ue.activo AS membresia_activa,
         e.nombre AS establecimiento
       FROM usuarios u JOIN usuarios_establecimientos ue ON ue.usuario_id=u.id
@@ -55,13 +60,13 @@ export async function login(pool, jwtConfig, { input, metadata }, clock = () => 
     assert(rows.length === 1, 409, 'ESTABLECIMIENTO_REQUERIDO',
       'Seleccione el establecimiento para iniciar sesión.');
     const user = publicUser(rows[0]);
-    const refresh = await createRefresh(client, user, metadata, clock);
+    const session = await issueSession(client, jwtConfig, user, metadata, clock);
     await client.query(`INSERT INTO auditoria (id,establecimiento_id,usuario_id,accion,entidad_id,datos)
       VALUES ($1,$2,$3,'INICIO_SESION',$3,$4)`, [
       randomUUID(), user.establecimiento_id, user.id, JSON.stringify({ ip: metadata.ip ?? null }),
     ]);
     await client.query('COMMIT');
-    return { accessToken: accessToken(user, jwtConfig), refresh, usuario: user };
+    return session;
   } catch (error) { await rollback(client); throw error; } finally { client.release(); }
 }
 
@@ -70,7 +75,7 @@ export async function rotateRefresh(pool, jwtConfig, refreshToken, metadata, clo
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const { rows } = await client.query(`SELECT sr.*,u.nombre,u.correo,u.activo,u.requiere_cambio_password,
+    const { rows } = await client.query(`SELECT sr.*,u.nombre,u.correo,u.foto_url,u.activo,u.requiere_cambio_password,
         ue.rol,ue.activo AS membresia_activa,e.nombre AS establecimiento
       FROM sesiones_refresh sr JOIN usuarios u ON u.id=sr.usuario_id
       JOIN usuarios_establecimientos ue ON ue.usuario_id=sr.usuario_id

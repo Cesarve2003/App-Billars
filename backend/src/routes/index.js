@@ -35,8 +35,8 @@ import {
   historyQuerySchema, personalHistoryParamsSchema, staffHistoryParamsSchema,
 } from '../validators/historial.js';
 import {
-  changePasswordSchema, createCashierSchema, loginSchema, resetStaffPasswordSchema,
-  staffParamsSchema, updateStaffSchema,
+  changePasswordSchema, clientRefreshSchema, createCashierSchema, firebaseClientLoginSchema,
+  loginSchema, resetStaffPasswordSchema, staffParamsSchema, updateStaffSchema,
 } from '../validators/auth.js';
 
 export function createApiRouter(dependencies) {
@@ -66,6 +66,9 @@ export function createApiRouter(dependencies) {
   router.post('/auth/login', validateBody(loginSchema), auth.login);
   router.post('/auth/refresh', auth.refresh);
   router.post('/auth/logout', auth.logout);
+  router.post('/auth/cliente/firebase', validateBody(firebaseClientLoginSchema), auth.clientFirebase);
+  router.post('/auth/cliente/refresh', validateBody(clientRefreshSchema), auth.clientRefresh);
+  router.post('/auth/cliente/logout', validateBody(clientRefreshSchema), auth.clientLogout);
   router.use(authenticate(dependencies.pool, dependencies.jwt));
   router.get('/auth/me', auth.me);
   router.post('/auth/cambiar-clave', validateBody(changePasswordSchema), auth.changePassword);

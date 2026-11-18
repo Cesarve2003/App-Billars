@@ -1,4 +1,4 @@
-import type { CurrentTable, HistorySession } from '@/types';
+import type { ClientSessionResponse, CurrentTable, HistorySession } from '@/types';
 
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? '').replace(/\/$/, '');
 
@@ -20,6 +20,32 @@ async function requestJson<T>(path: string, accessToken: string, signal?: AbortS
       body?.error?.message ?? 'No se pudo completar la solicitud.');
   }
   return body as T;
+}
+
+async function postJson<T>(path: string, body: object): Promise<T> {
+  if (!API_URL) throw new ApiError(0, 'API_NO_CONFIGURADA', 'Configure EXPO_PUBLIC_API_URL para conectar la aplicación.');
+  const response = await fetch(`${API_URL}${path}`, {
+    method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const responseBody = response.status === 204 ? null : await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new ApiError(response.status, responseBody?.error?.code ?? `HTTP_${response.status}`,
+      responseBody?.error?.message ?? 'No se pudo completar la solicitud.');
+  }
+  return responseBody as T;
+}
+
+export function exchangeFirebaseToken(idToken: string) {
+  return postJson<ClientSessionResponse>('/api/auth/cliente/firebase', { id_token: idToken });
+}
+
+export function refreshClientSession(refreshToken: string) {
+  return postJson<ClientSessionResponse>('/api/auth/cliente/refresh', { refresh_token: refreshToken });
+}
+
+export function logoutClientSession(refreshToken: string) {
+  return postJson<null>('/api/auth/cliente/logout', { refresh_token: refreshToken });
 }
 
 export function getCurrentTable(accessToken: string, signal?: AbortSignal) {

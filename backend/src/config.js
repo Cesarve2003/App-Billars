@@ -12,6 +12,8 @@ const env = z.object({
   UPLOAD_DIR: z.string().default('.data/comprobantes'),
   MAX_RECEIPT_BYTES: z.coerce.number().int().min(1024).max(20 * 1024 * 1024).default(8 * 1024 * 1024),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  FIREBASE_PROJECT_ID: z.string().trim().min(1).optional(),
+  MOBILE_ESTABLISHMENT_ID: z.uuid().default('10000000-0000-4000-8000-000000000001'),
 }).parse(process.env);
 
 export const config = {
@@ -24,4 +26,6 @@ export const config = {
   uploadDir: resolve(env.UPLOAD_DIR),
   maxReceiptBytes: env.MAX_RECEIPT_BYTES,
   production: env.NODE_ENV === 'production',
+  firebaseProjectId: env.FIREBASE_PROJECT_ID ?? null,
+  mobileTenantId: env.MOBILE_ESTABLISHMENT_ID,
 };

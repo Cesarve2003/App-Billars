@@ -6,6 +6,7 @@ import { pool } from './db/pool.js';
 import { configureSockets } from './sockets/index.js';
 import { startOutboxDispatcher } from './sockets/outbox.js';
 import { LocalReceiptStorage } from './storage/local.js';
+import { createFirebaseAuth } from './firebase.js';
 
 const jwtConfig = { secret: config.jwtSecret, issuer: config.jwtIssuer, audience: config.jwtAudience };
 const dependencies = {
@@ -15,6 +16,8 @@ const dependencies = {
   maxReceiptBytes: config.maxReceiptBytes,
   origin: config.origin,
   production: config.production,
+  firebaseAuth: createFirebaseAuth(config.firebaseProjectId),
+  mobileTenantId: config.mobileTenantId,
 };
 const app = createApp(dependencies);
 const server = createServer(app);

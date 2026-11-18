@@ -1,4 +1,5 @@
 import { changePassword, login, logout, rotateRefresh } from '../services/auth.js';
+import { loginFirebaseClient } from '../services/auth-clientes.js';
 
 const COOKIE = 'app_billars_refresh';
 const cookieOptions = (secure) => ({
@@ -15,11 +16,16 @@ function readCookie(req) {
 
 const metadata = (req) => ({ ip: req.ip, userAgent: req.get('user-agent')?.slice(0, 500) });
 
-export function createAuthController({ pool, jwt, production = false }) {
+export function createAuthController({
+  pool, jwt, firebaseAuth = null, mobileTenantId = null, production = false,
+}) {
   const respond = (res, result) => {
     res.cookie(COOKIE, result.refresh.token, cookieOptions(production));
     res.json({ access_token: result.accessToken, usuario: result.usuario });
   };
+  const respondClient = (res, result) => res.json({
+    access_token: result.accessToken, refresh_token: result.refresh.token, usuario: result.usuario,
+  });
   return {
     login: async (req, res) => respond(res, await login(pool, jwt, {
       input: req.validatedBody, metadata: metadata(req),
@@ -27,6 +33,16 @@ export function createAuthController({ pool, jwt, production = false }) {
     refresh: async (req, res) => respond(res, await rotateRefresh(
       pool, jwt, readCookie(req), metadata(req),
     )),
+    clientFirebase: async (req, res) => respondClient(res, await loginFirebaseClient(pool, jwt, {
+      firebaseAuth, mobileTenantId, input: req.validatedBody, metadata: metadata(req),
+    })),
+    clientRefresh: async (req, res) => respondClient(res, await rotateRefresh(
+      pool, jwt, req.validatedBody.refresh_token, metadata(req),
+    )),
+    clientLogout: async (req, res) => {
+      await logout(pool, req.validatedBody.refresh_token);
+      res.status(204).end();
+    },
     logout: async (req, res) => {
       await logout(pool, readCookie(req));
       res.clearCookie(COOKIE, { ...cookieOptions(production), maxAge: undefined });

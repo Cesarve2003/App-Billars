@@ -6,6 +6,7 @@
     "dev:api": "npm run dev --workspace backend",
     "dev:pos": "npm run dev --workspace pos-web",
     "dev:mobile": "npm --prefix mobile start",
+    "dev:mobile:go": "npm --prefix mobile run start:go",
     "db:migrate": "npm run db:migrate --workspace backend",
     "db:seed": "npm run db:seed --workspace backend",
     "dev:token": "npm run dev:token --workspace backend",

@@ -32,6 +32,7 @@ Implementado y probado actualmente:
 - Contrato de historial móvil aislado: CLIENTE solo consulta sesiones y cobros vinculados a su propio usuario.
 - Base móvil Expo/React Native para Android con “Mi mesa”, cronómetro, jugadores, pre-factura, historial, perfil y Socket.io.
 - Endpoint `GET /api/mi-mesa` aislado por `usuario_id`; una cuenta CLIENTE nunca puede consultar la mesa de otro usuario.
+- Autenticación móvil Firebase con correo verificado, recuperación y sesión backend rotatoria almacenada en SecureStore.
 - Split Bill del tiempo por monto monetario libre.
 - Catálogo/consumo/Kardex y corte de cobro anterior como base evolutiva.
 - Tema visual Dark Luxury y contrato reemplazable `pos-web/public/logo.png`.
@@ -83,6 +84,8 @@ Copy-Item mobile/.env.example mobile/.env.local
 npm run dev:mobile
 ```
 
+Para continuar usando Expo Go sin módulos nativos: `npm run dev:mobile:go`. La development build Android usa el perfil `development` de `mobile/eas.json`.
+
 En un teléfono físico, `EXPO_PUBLIC_API_URL` debe usar la IP LAN del equipo que ejecuta la API. En el emulador Android puede utilizar `http://10.0.2.2:3000`.
 
 La contraseña de `backend/.env` dentro de `DATABASE_URL` debe coincidir con `POSTGRES_PASSWORD` de `.env`.
@@ -91,7 +94,7 @@ El bootstrap local crea únicamente el establecimiento `App Billars` y un ADMIN 
 
 No utilizar secretos de ejemplo. `JWT_SECRET` debe ser aleatorio y tener al menos 32 caracteres. Las credenciales y códigos QR reales no se guardan en el repositorio.
 
-La app móvil no ofrece todavía un acceso ficticio: Google OAuth, registro por correo, verificación y recuperación se habilitarán únicamente al configurar Firebase/servicio de correo reales.
+La app móvil no ofrece accesos ficticios. Firebase gestiona registro, verificación y recuperación por correo; Google Sign-In requiere una development build Android por depender de código nativo.
 
 ## Documentación
 

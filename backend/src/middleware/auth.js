@@ -21,7 +21,7 @@ export function authenticate(pool, jwtConfig) {
         && typeof claims.rol === 'string' && ROLES.has(claims.rol),
       401, 'TOKEN_INVALIDO', 'El token no contiene una identidad válida.');
       const { rows } = await pool.query(`
-        SELECT ue.rol,u.nombre,u.correo,u.requiere_cambio_password,e.nombre AS establecimiento
+        SELECT ue.rol,u.nombre,u.correo,u.foto_url,u.requiere_cambio_password,e.nombre AS establecimiento
         FROM usuarios_establecimientos ue
         JOIN usuarios u ON u.id=ue.usuario_id
         JOIN establecimientos e ON e.id=ue.establecimiento_id
@@ -31,7 +31,7 @@ export function authenticate(pool, jwtConfig) {
       assert(rows[0], 403, 'ACCESO_REVOCADO', 'El acceso al establecimiento no está activo.');
       req.actor = {
         userId: claims.sub, tenantId: claims.establecimiento_id, role: rows[0].rol,
-        nombre: rows[0].nombre, correo: rows[0].correo,
+        nombre: rows[0].nombre, correo: rows[0].correo, foto_url: rows[0].foto_url,
         establecimiento: rows[0].establecimiento,
         requiere_cambio_password: rows[0].requiere_cambio_password,
       };
