@@ -311,11 +311,14 @@ function audit(client, actor, action, entityId, data) {
   [randomUUID(), actor.tenantId, actor.userId, action, entityId, JSON.stringify(data)]);
 }
 
-function queueTableUpdate(client, tenantId, sessionId, tableId, change) {
+async function queueTableUpdate(client, tenantId, sessionId, tableId, change) {
   const eventId = randomUUID();
+  const { rows } = await client.query(`SELECT DISTINCT usuario_id FROM sesion_jugadores
+    WHERE sesion_id=$1 AND establecimiento_id=$2 AND usuario_id IS NOT NULL`, [sessionId, tenantId]);
   return client.query(`INSERT INTO eventos_pendientes (id,establecimiento_id,evento,payload)
     VALUES ($1,$2,'mesas:actualizadas',$3)`, [eventId, tenantId, JSON.stringify({
     evento_id: eventId, sesion_id: sessionId, mesa_id: tableId, cambio: change,
+    destinatarios_usuario_ids: rows.map((row) => row.usuario_id),
   })]);
 }
 

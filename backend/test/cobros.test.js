@@ -476,6 +476,11 @@ test('el personal ve todo el historial y CLIENTE solo sus registros vinculados',
   const empty = await request(context.app).get('/api/mi-historial/sesiones')
     .set('Authorization', `Bearer ${clientToken}`).expect(200);
   assert.equal(empty.body.registros.length, 0);
+  await request(context.app).get('/api/mi-mesa')
+    .set('Authorization', `Bearer ${clientToken}`).expect(200)
+    .expect(({ body }) => assert.equal(body.sesion, null));
+  await request(context.app).get('/api/mi-mesa')
+    .set('Authorization', `Bearer ${token()}`).expect(403);
 
   await context.db.query(`INSERT INTO sesion_jugadores
     (id,sesion_id,establecimiento_id,usuario_id,alias)
@@ -487,10 +492,20 @@ test('el personal ve todo el historial y CLIENTE solo sus registros vinculados',
   assert.equal(personal.body.registros[0].alias, 'Cliente móvil');
   assert.equal(personal.body.registros[0].numero_mesa, 1);
   assert.equal(Object.hasOwn(personal.body.registros[0], 'jugadores_alias'), false);
+  const currentTable = await request(context.app).get('/api/mi-mesa')
+    .set('Authorization', `Bearer ${clientToken}`).expect(200);
+  assert.equal(currentTable.body.sesion.sesion_id, ids.session);
+  assert.equal(currentTable.body.sesion.numero_mesa, 1);
+  assert.equal(currentTable.body.jugador.alias, 'Cliente móvil');
+  assert.equal(currentTable.body.jugadores[0].es_usuario_actual, true);
+  assert.equal(Object.hasOwn(currentTable.body.sesion, 'tiempo_ajustado_por'), false);
 
   const otherPersonal = await request(context.app).get('/api/mi-historial/sesiones')
     .set('Authorization', `Bearer ${token(ids.otherClient, ids.tenant, 'CLIENTE')}`).expect(200);
   assert.equal(otherPersonal.body.registros.length, 0);
+  await request(context.app).get('/api/mi-mesa')
+    .set('Authorization', `Bearer ${token(ids.otherClient, ids.tenant, 'CLIENTE')}`).expect(200)
+    .expect(({ body }) => assert.equal(body.sesion, null));
   await request(context.app).get('/api/mi-historial/cobros')
     .set('Authorization', `Bearer ${clientToken}`).expect(200);
 });
@@ -721,7 +736,11 @@ test('rechaza evidencia falsa y despacha eventos persistidos', async (t) => {
 
   await addConsumption(context).expect(201);
   const emitted = [];
-  const io = { to: (room) => ({ emit: (event, payload) => emitted.push({ room, event, payload }) }) };
+  const operator = (rooms) => ({
+    to: (room) => operator([...rooms, room]),
+    emit: (event, payload) => rooms.forEach((room) => emitted.push({ room, event, payload })),
+  });
+  const io = { to: (room) => operator([room]) };
   assert.equal(await dispatchOutboxOnce(context.pool, io), 1);
   assert.equal(emitted[0].room, `establecimiento:${ids.tenant}`);
   assert.equal(emitted[0].event, 'cuenta:actualizada');

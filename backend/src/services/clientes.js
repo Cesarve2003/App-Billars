@@ -1,0 +1,32 @@
+import { findConsumptions, findSession } from '../models/cuentas.js';
+import { accountSnapshot } from './cuentas.js';
+
+const OPEN_STATES = ['ACTIVA', 'PAUSADA', 'AGOTADA', 'POR_COBRAR'];
+
+export async function getCurrentClientTable(pool, actor, clock = () => new Date()) {
+  const { rows } = await pool.query(`SELECT j.id AS jugador_id,j.alias,j.entrada_en,j.salida_en,s.id AS sesion_id
+    FROM sesion_jugadores j
+    JOIN sesiones_juego s ON s.id=j.sesion_id AND s.establecimiento_id=j.establecimiento_id
+    WHERE j.usuario_id=$1 AND j.establecimiento_id=$2 AND s.estado=ANY($3::text[])
+      AND (j.salida_en IS NULL OR s.estado='POR_COBRAR')
+    ORDER BY CASE WHEN j.salida_en IS NULL THEN 0 ELSE 1 END,s.hora_inicio DESC,j.entrada_en DESC
+    LIMIT 1`, [actor.userId, actor.tenantId, OPEN_STATES]);
+  const linked = rows[0];
+  if (!linked) return { sesion: null, jugador: null, jugadores: [] };
+
+  const session = await findSession(pool, linked.sesion_id, actor.tenantId);
+  const consumptions = await findConsumptions(pool, linked.sesion_id, actor.tenantId);
+  const { rows: players } = await pool.query(`SELECT id,alias,entrada_en,salida_en,
+      usuario_id=$1 AS es_usuario_actual
+    FROM sesion_jugadores WHERE sesion_id=$2 AND establecimiento_id=$3
+    ORDER BY entrada_en,id`, [actor.userId, linked.sesion_id, actor.tenantId]);
+  const { tiempo_ajustado_por: _adjustedBy, ...publicAccount } = accountSnapshot(session, consumptions, clock());
+  return {
+    sesion: publicAccount,
+    jugador: {
+      id: linked.jugador_id, alias: linked.alias,
+      entrada_en: linked.entrada_en, salida_en: linked.salida_en,
+    },
+    jugadores: players,
+  };
+}

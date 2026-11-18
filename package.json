@@ -5,10 +5,12 @@
   "scripts": {
     "dev:api": "npm run dev --workspace backend",
     "dev:pos": "npm run dev --workspace pos-web",
+    "dev:mobile": "npm --prefix mobile start",
     "db:migrate": "npm run db:migrate --workspace backend",
     "db:seed": "npm run db:seed --workspace backend",
     "dev:token": "npm run dev:token --workspace backend",
-    "test": "npm run test --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present && npm --prefix mobile test",
+    "check:mobile": "npm --prefix mobile run typecheck",
     "build": "npm run build --workspace pos-web"
   },
   "engines": { "node": ">=22.12.0" }

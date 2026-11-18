@@ -1,0 +1,68 @@
+export type ClientUser = {
+  id: string;
+  nombre: string;
+  correo: string | null;
+  rol: 'CLIENTE';
+  establecimiento_id: string;
+  establecimiento: string;
+};
+
+export type Consumption = {
+  id: string;
+  producto_id: string;
+  nombre: string;
+  cantidad: number;
+  cantidad_pagada: number;
+  pendiente: number;
+  precio_unitario_centavos: number;
+  saldo_centavos: number;
+};
+
+export type ClientAccount = {
+  sesion_id: string;
+  mesa_id: string;
+  numero_mesa: number;
+  estado_sesion: 'ACTIVA' | 'PAUSADA' | 'AGOTADA' | 'POR_COBRAR' | 'FINALIZADA';
+  estado_mesa: string;
+  version: number;
+  hora_servidor: string;
+  hora_inicio: string;
+  modalidad: 'LIBRE' | 'PROGRAMADA';
+  segundos_facturables: number;
+  segundos_restantes: number | null;
+  pausada: boolean;
+  tiempo_calculado_centavos: number;
+  tiempo_cobrado_centavos: number;
+  tiempo_saldo_centavos: number;
+  tiempo_ajuste_centavos: number;
+  tiempo_ajuste_motivo: string | null;
+  tiempo_pagado_centavos: number;
+  total_centavos: number;
+  saldo_centavos: number;
+  consumos: Consumption[];
+};
+
+export type SessionPlayer = {
+  id: string;
+  alias: string;
+  entrada_en: string;
+  salida_en: string | null;
+  es_usuario_actual: boolean;
+};
+
+export type CurrentTable = {
+  sesion: ClientAccount | null;
+  jugador: Pick<SessionPlayer, 'id' | 'alias' | 'entrada_en' | 'salida_en'> | null;
+  jugadores: SessionPlayer[];
+};
+
+export type HistorySession = {
+  id: string;
+  estado: string;
+  modalidad: string;
+  hora_inicio: string;
+  hora_cierre: string | null;
+  numero_mesa: number;
+  alias: string;
+  tiempo_pagado_centavos: number;
+};

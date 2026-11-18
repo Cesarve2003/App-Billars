@@ -10,6 +10,7 @@ import { createCashController } from '../controllers/caja.js';
 import { createHistoryController } from '../controllers/historial.js';
 import { createAuthController } from '../controllers/auth.js';
 import { createStaffController } from '../controllers/personal.js';
+import { createClientController } from '../controllers/clientes.js';
 import { AppError } from '../errors.js';
 import { authenticate, requireRoles, requireUpdatedPassword } from '../middleware/auth.js';
 import { validateBody, validateParams, validateQuery } from '../middleware/validate.js';
@@ -50,6 +51,7 @@ export function createApiRouter(dependencies) {
   const history = createHistoryController(dependencies);
   const auth = createAuthController(dependencies);
   const staff = createStaffController(dependencies);
+  const clients = createClientController(dependencies);
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: dependencies.maxReceiptBytes, files: 1, fields: 2, fieldSize: 128 * 1024 },
@@ -70,6 +72,7 @@ export function createApiRouter(dependencies) {
   router.use(requireUpdatedPassword);
   router.get('/mi-historial/:tipo', requireRoles('CLIENTE'),
     validateParams(personalHistoryParamsSchema), validateQuery(historyQuerySchema), history.personal);
+  router.get('/mi-mesa', requireRoles('CLIENTE'), clients.currentTable);
   router.use(requireRoles('ADMIN', 'CAJERO'));
   router.get('/historial/:tipo', validateParams(staffHistoryParamsSchema),
     validateQuery(historyQuerySchema), history.staff);

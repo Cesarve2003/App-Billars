@@ -29,10 +29,26 @@ export function configureSockets(io, pool, jwtConfig) {
       return;
     }
     socket.join(`usuario:${actor.userId}`);
-    const { rows } = await pool.query(`SELECT DISTINCT j.sesion_id FROM sesion_jugadores j
+    try { await syncClientSessions(socket, pool, actor); } catch { socket.disconnect(true); return; }
+    socket.on('sesiones:sincronizar', async (ack) => {
+      try {
+        const sessions = await syncClientSessions(socket, pool, actor);
+        if (typeof ack === 'function') ack({ sesiones: sessions });
+      } catch {
+        if (typeof ack === 'function') ack({ error: 'No se pudieron sincronizar las sesiones.' });
+      }
+    });
+  });
+}
+
+async function syncClientSessions(socket, pool, actor) {
+  for (const room of socket.rooms) {
+    if (room.startsWith('sesion:')) socket.leave(room);
+  }
+  const { rows } = await pool.query(`SELECT DISTINCT j.sesion_id FROM sesion_jugadores j
       JOIN sesiones_juego s ON s.id=j.sesion_id AND s.establecimiento_id=j.establecimiento_id
       WHERE j.usuario_id=$1 AND j.establecimiento_id=$2
         AND s.estado IN ('ACTIVA','PAUSADA','AGOTADA','POR_COBRAR')`, [actor.userId, actor.tenantId]);
-    for (const row of rows) socket.join(`sesion:${row.sesion_id}`);
-  });
+  for (const row of rows) socket.join(`sesion:${row.sesion_id}`);
+  return rows.map((row) => row.sesion_id);
 }

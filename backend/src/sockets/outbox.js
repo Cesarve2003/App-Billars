@@ -11,13 +11,14 @@ export async function dispatchOutboxOnce(pool, io, batchSize = 50) {
     `, [batchSize]);
     for (const row of rows) {
       const payload = typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload;
-      io.to(`establecimiento:${row.establecimiento_id}`).emit(row.evento, payload);
+      let target = io.to(`establecimiento:${row.establecimiento_id}`);
       if (['cuenta:actualizada', 'mesas:actualizadas'].includes(row.evento) && payload.sesion_id) {
-        io.to(`sesion:${payload.sesion_id}`).emit(row.evento, payload);
+        target = target.to(`sesion:${payload.sesion_id}`);
       }
       for (const userId of payload.destinatarios_usuario_ids ?? []) {
-        io.to(`usuario:${userId}`).emit(row.evento, payload);
+        target = target.to(`usuario:${userId}`);
       }
+      target.emit(row.evento, payload);
       await client.query('UPDATE eventos_pendientes SET enviado_en=NOW() WHERE id=$1', [row.id]);
     }
     await client.query('COMMIT');

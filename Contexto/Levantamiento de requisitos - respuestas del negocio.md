@@ -177,6 +177,8 @@ Estado: levantamiento general completado; base aprobada para iniciar construcci�
 - ADMIN crea, desactiva y restablece cajeros; cada clave temporal exige cambio antes de operar y la desactivación/reconfiguración revoca sesiones refresh.
 - El POS mantiene una conexión Socket.io autenticada y recarga desde PostgreSQL los datos canónicos al recibir eventos; el evento no reemplaza a la base como autoridad.
 - Las actualizaciones de mesas, cuentas y pagos se persisten en outbox dentro de la transacción y se emiten únicamente después del `COMMIT`.
+- La aplicación móvil usa Expo Router, mantiene el access token solo en memoria y reserva SecureStore para la futura credencial de renovación emitida por el proveedor real.
+- `GET /api/mi-mesa` resuelve la sesión desde `sesion_jugadores.usuario_id`; el cliente no envía ni elige un ID de sesión para consultar cuentas ajenas.
 
 ## Bloque 9 — Aplicación móvil
 

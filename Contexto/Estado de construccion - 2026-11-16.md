@@ -36,6 +36,10 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 28. Socket.io autenticado en el POS con reconexión al rotar el access token y proxy WebSocket de Vite.
 29. Eventos persistentes `mesas:actualizadas` para las nueve mutaciones de sesiones, emitidos después del `COMMIT`.
 30. Recarga automática de mesas, cuenta activa e historiales ante cambios de mesas, cuentas y pagos.
+31. Base móvil Expo SDK 58 con Expo Router, identidad protegida, SecureStore y configuración API por entorno.
+32. Pantallas móviles de mesa, cronómetro, jugadores, pre-factura, historial personal y perfil.
+33. Endpoint `GET /api/mi-mesa` restringido a CLIENTE y aislado en PostgreSQL por `usuario_id` y establecimiento.
+34. Socket.io móvil preparado para asignación de mesa, cambios de cuenta y confirmación de pagos en tiempo real.
 
 ## Persistencia local
 
@@ -53,6 +57,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 
 - Backend: 17 pruebas integradas aprobadas, incluida la autenticación, rotación y administración de cajeros.
 - Frontend: 28 pruebas aprobadas en 11 archivos.
+- Móvil: 2 pruebas de dominio, TypeScript estricto, Expo Doctor 20/20 y export Android aprobados.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.
 - Flujo comprobado contra PostgreSQL real: crear mesa temporal, abrir sesión programada, pausar, reanudar, extender, agregar/retirar jugador y detener.
@@ -64,13 +69,13 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 
 ## Pendiente inmediato
 
-1. Autenticación de clientes con correo/contraseña y Google OAuth.
-2. Aplicación móvil Android y recepción visual de `pago:exitoso`.
+1. Configurar Firebase y activar autenticación real de clientes con Google OAuth/correo verificado.
+2. Registrar y probar un dispositivo Android con una identidad CLIENTE real.
 3. Notificaciones FCM.
-4. Chat global cuando exista identidad móvil real.
+4. Noticias/torneos y chat global cuando exista identidad móvil real.
 
 ## Riesgos y límites conocidos
 
 - El estado `AGOTADA` se calcula al consultar la sesión; aún falta un proceso/evento en tiempo real que persista y emita la transición automáticamente.
-- La app móvil todavía no existe; el backend ya persiste y dirige el evento `pago:exitoso` para su futura recepción.
+- La app móvil existe y consume contratos CLIENTE, pero el acceso permanece bloqueado correctamente hasta disponer de Firebase/servicio de correo reales.
 - Supabase, Render, Firebase, Android, GitHub remoto y router físico aún no están configurados.

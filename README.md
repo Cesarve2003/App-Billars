@@ -30,6 +30,8 @@ Implementado y probado actualmente:
 - Monto manual de tiempo para ADMIN/CAJERO con cálculo original, diferencia, motivo y responsable auditados.
 - Historiales paginados de sesiones, cobros, consumos, inventario, caja y auditoría para ADMIN/CAJERO.
 - Contrato de historial móvil aislado: CLIENTE solo consulta sesiones y cobros vinculados a su propio usuario.
+- Base móvil Expo/React Native para Android con “Mi mesa”, cronómetro, jugadores, pre-factura, historial, perfil y Socket.io.
+- Endpoint `GET /api/mi-mesa` aislado por `usuario_id`; una cuenta CLIENTE nunca puede consultar la mesa de otro usuario.
 - Split Bill del tiempo por monto monetario libre.
 - Catálogo/consumo/Kardex y corte de cobro anterior como base evolutiva.
 - Tema visual Dark Luxury y contrato reemplazable `pos-web/public/logo.png`.
@@ -40,7 +42,7 @@ Implementado y probado actualmente:
 
 - `backend`: API REST, PostgreSQL, almacenamiento protegido de comprobantes y Socket.io.
 - `pos-web`: panel React para operar mesas, administrar catálogo/configuración y gestionar cobros.
-- `mobile`: se añadirá en las fases de identidad y experiencia móvil.
+- `mobile`: aplicación Expo SDK 58 para clientes, preparada para autenticación Firebase y operación en tiempo real.
 - `Contexto`: propuesta original, análisis integral y decisiones de diseño.
 
 ## Regla principal del cobro
@@ -73,11 +75,23 @@ npm run dev:api
 npm run dev:pos
 ```
 
+Para preparar la aplicación móvil:
+
+```powershell
+npm --prefix mobile install
+Copy-Item mobile/.env.example mobile/.env.local
+npm run dev:mobile
+```
+
+En un teléfono físico, `EXPO_PUBLIC_API_URL` debe usar la IP LAN del equipo que ejecuta la API. En el emulador Android puede utilizar `http://10.0.2.2:3000`.
+
 La contraseña de `backend/.env` dentro de `DATABASE_URL` debe coincidir con `POSTGRES_PASSWORD` de `.env`.
 
 El bootstrap local crea únicamente el establecimiento `App Billars` y un ADMIN técnico. `setup:admin` asigna el correo y genera una contraseña temporal que debe cambiarse en el primer acceso. Las mesas, productos y transacciones se crean desde el POS; no se insertan datos demo.
 
 No utilizar secretos de ejemplo. `JWT_SECRET` debe ser aleatorio y tener al menos 32 caracteres. Las credenciales y códigos QR reales no se guardan en el repositorio.
+
+La app móvil no ofrece todavía un acceso ficticio: Google OAuth, registro por correo, verificación y recuperación se habilitarán únicamente al configurar Firebase/servicio de correo reales.
 
 ## Documentación
 
