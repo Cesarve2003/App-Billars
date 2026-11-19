@@ -224,6 +224,24 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .cash-movements { list-style: none; margin: 12px 0 0; padding: 0; }
 .cash-movements li { display: flex; justify-content: space-between; gap: 15px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .cash-movements strong { color: #ff8b7c; }
+.cash-report { padding: 26px; }
+.cash-report .section-heading p { color: var(--muted); margin: 6px 0 0; }
+.cash-report-metrics { display: grid; grid-template-columns: repeat(4, minmax(140px, 1fr)); gap: 10px; }
+.cash-report-metrics > div { display: grid; gap: 5px; padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: #111214; }
+.cash-report-metrics span { color: var(--muted); font-size: .72rem; }
+.cash-report-metrics strong { font-size: 1.08rem; }
+.cash-report-metrics .accent strong { color: var(--success); }
+.cash-report-metrics .negative strong { color: #ff8b7c; }
+.cash-report-note { color: var(--muted); border-left: 3px solid var(--gold); padding-left: 12px; margin: 18px 0 24px; font-size: .82rem; }
+.cash-report-counts { color: var(--muted); margin: -12px 0 20px; }
+.cash-report-counts strong { color: var(--ink); }
+.cash-report-observation { padding: 11px 13px; border-radius: 9px; background: #111214; border: 1px solid var(--line); }
+.cash-report-grid { display: grid; gap: 22px; }
+.cash-report-grid h3 { margin: 0 0 10px; }
+.cash-detail-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.cash-detail-list li { display: flex; justify-content: space-between; gap: 15px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; }
+.cash-detail-list span, .cash-detail-list small { display: block; }
+.cash-detail-list small { color: var(--muted); margin-top: 3px; }
 .history-page { display: grid; gap: 20px; }
 .history-tabs { padding: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
 .history-tabs button { border: 1px solid transparent; border-radius: 9px; padding: 9px 13px; color: var(--muted); background: transparent; }
@@ -253,7 +271,7 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .staff-row { display: grid; grid-template-columns: minmax(200px, 1fr) auto auto auto; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 13px; }
 .staff-row strong, .staff-row small { display: block; }
 .staff-row small { color: var(--muted); margin-top: 4px; }
-@media (max-width: 760px) { .cash-grid { grid-template-columns: 1fr; } .cash-summary { align-items: flex-start; } }
+@media (max-width: 760px) { .cash-grid { grid-template-columns: 1fr; } .cash-summary { align-items: flex-start; } .cash-report-metrics { grid-template-columns: 1fr 1fr; } }
 
 @media (max-width: 800px) {
   main { padding-top: 32px; }

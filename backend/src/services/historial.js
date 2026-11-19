@@ -41,7 +41,19 @@ const STAFF_QUERIES = {
       t.observacion_cierre,u.nombre AS responsable,
       (SELECT count(*)::int FROM movimientos_caja m WHERE m.turno_caja_id=t.id) AS movimientos,
       (SELECT COALESCE(sum(m.monto_centavos),0) FROM movimientos_caja m
-        WHERE m.turno_caja_id=t.id) AS salidas_centavos
+        WHERE m.turno_caja_id=t.id) AS salidas_centavos,
+      (SELECT count(*)::int FROM transacciones_pago p
+        WHERE p.turno_caja_id=t.id AND p.estado='VALIDADO') AS cobros,
+      (SELECT COALESCE(sum(p.monto_centavos),0) FROM transacciones_pago p
+        WHERE p.turno_caja_id=t.id AND p.estado='VALIDADO') AS ingresos_centavos,
+      (SELECT COALESCE(sum(m.monto_centavos),0) FROM movimientos_caja m
+        WHERE m.turno_caja_id=t.id AND m.tipo='EGRESO') AS egresos_centavos,
+      (SELECT COALESCE(sum(m.monto_centavos),0) FROM movimientos_caja m
+        WHERE m.turno_caja_id=t.id AND m.tipo='RETIRO') AS retiros_centavos,
+      ((SELECT COALESCE(sum(p.monto_centavos),0) FROM transacciones_pago p
+          WHERE p.turno_caja_id=t.id AND p.estado='VALIDADO')
+        - (SELECT COALESCE(sum(m.monto_centavos),0) FROM movimientos_caja m
+          WHERE m.turno_caja_id=t.id AND m.tipo='EGRESO')) AS resultado_neto_centavos
     FROM turnos_caja t JOIN usuarios u ON u.id=t.usuario_id`,
   auditoria: `SELECT a.id,a.accion,a.entidad_id,a.datos,a.creado_en,u.nombre AS responsable
     FROM auditoria a JOIN usuarios u ON u.id=a.usuario_id`,

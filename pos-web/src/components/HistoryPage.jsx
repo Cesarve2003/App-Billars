@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ApiError, getPaymentReceipt, getStaffHistory } from '../api.js';
+import { ApiError, getCashShiftReport, getPaymentReceipt, getStaffHistory } from '../api.js';
 import { formatMoney } from '../payment.js';
+import CashShiftReport from './CashShiftReport.jsx';
 
 const TYPES = [
   ['sesiones', 'Sesiones'], ['cobros', 'Cobros'], ['consumos', 'Consumos'],
@@ -22,6 +23,7 @@ export default function HistoryPage({ token, refreshKey = 0 }) {
   const [filters, setFilters] = useState({ desde: '', hasta: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [cashReport, setCashReport] = useState(null);
 
   async function load() {
     if (!token) return;
@@ -42,6 +44,7 @@ export default function HistoryPage({ token, refreshKey = 0 }) {
 
   function selectType(nextType) {
     setType(nextType);
+    setCashReport(null);
     setPagination((current) => ({ ...current, offset: 0, hay_mas: false }));
   }
 
@@ -61,6 +64,15 @@ export default function HistoryPage({ token, refreshKey = 0 }) {
     } catch (requestError) {
       setError(requestError instanceof ApiError ? requestError
         : new ApiError(0, 'COMPROBANTE_NO_DISPONIBLE', 'No se pudo abrir el comprobante.'));
+    }
+  }
+
+  async function openCashReport(shiftId) {
+    setError(null);
+    try { setCashReport(await getCashShiftReport(token, shiftId)); }
+    catch (requestError) {
+      setError(requestError instanceof ApiError ? requestError
+        : new ApiError(0, 'REPORTE_CAJA_NO_DISPONIBLE', 'No se pudo cargar el detalle del turno.'));
     }
   }
 
@@ -90,7 +102,7 @@ export default function HistoryPage({ token, refreshKey = 0 }) {
       <section className="card history-card">
         <div className="section-heading"><div><span className="eyebrow">Registro operativo</span><h2>{TYPES.find(([value]) => value === type)?.[1]}</h2></div><span className="status">{records.length ? pagination.offset + 1 : 0}–{pagination.offset + records.length}</span></div>
         {loading ? <div className="empty-state">Consultando registros…</div>
-          : records.length ? <HistoryTable type={type} records={records} onReceipt={openReceipt} />
+          : records.length ? <HistoryTable type={type} records={records} onReceipt={openReceipt} onCashReport={openCashReport} />
             : <div className="empty-state">No existen registros para este período.</div>}
         <div className="history-pagination">
           <button className="compact-button" type="button" disabled={pagination.offset === 0 || loading}
@@ -100,12 +112,13 @@ export default function HistoryPage({ token, refreshKey = 0 }) {
             onClick={() => setPagination((current) => ({ ...current, offset: current.offset + current.limite }))}>Siguiente</button>
         </div>
       </section>
+      {cashReport && <CashShiftReport report={cashReport} onClose={() => setCashReport(null)} />}
     </div>
   );
 }
 
-function HistoryTable({ type, records, onReceipt }) {
-  const definitions = columns(type, onReceipt);
+function HistoryTable({ type, records, onReceipt, onCashReport }) {
+  const definitions = columns(type, onReceipt, onCashReport);
   return <div className="history-table-wrap"><table className="history-table"><thead><tr>
     {definitions.map((column) => <th key={column.label}>{column.label}</th>)}
   </tr></thead><tbody>{records.map((record) => <tr key={record.id}>
@@ -113,7 +126,7 @@ function HistoryTable({ type, records, onReceipt }) {
   </tr>)}</tbody></table></div>;
 }
 
-function columns(type, onReceipt) {
+function columns(type, onReceipt, onCashReport) {
   if (type === 'sesiones') return [
     { label: 'Inicio', render: (row) => formatDate(row.hora_inicio) },
     { label: 'Mesa', render: (row) => `Mesa ${row.numero_mesa}` },
@@ -159,10 +172,14 @@ function columns(type, onReceipt) {
     { label: 'Responsable', render: (row) => row.responsable },
     { label: 'Estado', render: (row) => <span className="status">{row.estado}</span> },
     { label: 'Fondo', render: (row) => formatMoney(row.fondo_inicial_centavos) },
-    { label: 'Movimientos', render: (row) => `${row.movimientos} · ${formatMoney(row.salidas_centavos)}` },
-    { label: 'Esperado', render: (row) => row.efectivo_esperado_centavos === null ? '—' : formatMoney(row.efectivo_esperado_centavos) },
-    { label: 'Contado', render: (row) => row.efectivo_contado_centavos === null ? '—' : formatMoney(row.efectivo_contado_centavos) },
-    { label: 'Diferencia', render: (row) => row.diferencia_centavos === null ? '—' : formatMoney(row.diferencia_centavos) },
+    { label: 'Ingresos', render: (row) => formatMoney(row.ingresos_centavos) },
+    { label: 'Egresos', render: (row) => formatMoney(row.egresos_centavos) },
+    { label: 'Retiros', render: (row) => formatMoney(row.retiros_centavos) },
+    { label: 'Resultado neto', render: (row) => <strong>{formatMoney(row.resultado_neto_centavos)}</strong> },
+    { label: 'Arqueo', render: (row) => row.diferencia_centavos === null ? 'Pendiente' : `Diferencia ${formatMoney(row.diferencia_centavos)}` },
+    { label: 'Detalle', render: (row) => row.estado === 'CERRADO'
+      ? <button className="compact-button" type="button" onClick={() => onCashReport(row.id)}>Ver cierre</button>
+      : 'Turno abierto' },
   ];
   return [
     { label: 'Fecha', render: (row) => formatDate(row.creado_en) },

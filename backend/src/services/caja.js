@@ -4,6 +4,7 @@ import { assert } from '../errors.js';
 const SHIFT_COLUMNS = `id,establecimiento_id,usuario_id,estado,fondo_inicial_centavos,
   abierto_en,cerrado_en,efectivo_esperado_centavos,efectivo_contado_centavos,
   diferencia_centavos,observacion_cierre`;
+const SHIFT_REPORT_COLUMNS = SHIFT_COLUMNS.split(',').map((column) => `t.${column.trim()}`).join(',');
 
 export async function readCurrentShift(pool, actor) {
   const { rows } = await pool.query(`SELECT ${SHIFT_COLUMNS} FROM turnos_caja
@@ -77,8 +78,64 @@ export async function closeShift(pool, { actor, shiftId, input }, clock = () => 
       diferencia_centavos: difference, observacion: input.observacion ?? null,
     });
     await client.query('COMMIT');
-    return rows[0];
+    return readShiftReport(pool, actor.tenantId, rows[0].id);
   } catch (error) { await rollback(client); throw error; } finally { client.release(); }
+}
+
+export async function readShiftReport(pool, tenantId, shiftId) {
+  const { rows: shifts } = await pool.query(`SELECT ${SHIFT_REPORT_COLUMNS},u.nombre AS responsable
+    FROM turnos_caja t JOIN usuarios u ON u.id=t.usuario_id
+    WHERE t.id=$1 AND t.establecimiento_id=$2`, [shiftId, tenantId]);
+  assert(shifts[0], 404, 'TURNO_CAJA_NO_ENCONTRADO', 'El turno de caja no existe en este establecimiento.');
+  const shift = shifts[0];
+  const [{ rows: payments }, { rows: movements }, { rows: products }] = await Promise.all([
+    pool.query(`SELECT p.id,p.sesion_id,p.numero_comprobante,p.metodo,p.monto_centavos,p.validado_en,
+        m.numero AS numero_mesa,
+        COALESCE((SELECT sum(d.monto_centavos) FROM pagos_detalle d
+          WHERE d.pago_id=p.id AND d.tipo='TIEMPO'),0)::int AS tiempo_centavos,
+        COALESCE((SELECT sum(d.monto_centavos) FROM pagos_detalle d
+          WHERE d.pago_id=p.id AND d.tipo='PRODUCTO'),0)::int AS productos_centavos
+      FROM transacciones_pago p
+      JOIN sesiones_juego s ON s.id=p.sesion_id AND s.establecimiento_id=p.establecimiento_id
+      JOIN mesas m ON m.id=s.mesa_id AND m.establecimiento_id=s.establecimiento_id
+      WHERE p.turno_caja_id=$1 AND p.establecimiento_id=$2 AND p.estado='VALIDADO'
+      ORDER BY p.validado_en,p.id`, [shiftId, tenantId]),
+    pool.query(`SELECT id,tipo,monto_centavos,motivo,creado_en FROM movimientos_caja
+      WHERE turno_caja_id=$1 AND establecimiento_id=$2 ORDER BY creado_en,id`, [shiftId, tenantId]),
+    pool.query(`SELECT d.nombre_producto AS producto,sum(pd.cantidad)::int AS cantidad,
+        sum(pd.monto_centavos)::int AS monto_centavos
+      FROM pagos_detalle pd
+      JOIN transacciones_pago p ON p.id=pd.pago_id AND p.sesion_id=pd.sesion_id
+        AND p.establecimiento_id=pd.establecimiento_id
+      JOIN detalle_consumos d ON d.id=pd.consumo_id AND d.sesion_id=pd.sesion_id
+        AND d.establecimiento_id=pd.establecimiento_id
+      WHERE p.turno_caja_id=$1 AND p.establecimiento_id=$2 AND p.estado='VALIDADO'
+        AND pd.tipo='PRODUCTO'
+      GROUP BY d.nombre_producto ORDER BY sum(pd.monto_centavos) DESC,d.nombre_producto`, [shiftId, tenantId]),
+  ]);
+  const income = payments.reduce((sum, payment) => sum + Number(payment.monto_centavos), 0);
+  const timeIncome = payments.reduce((sum, payment) => sum + Number(payment.tiempo_centavos), 0);
+  const productIncome = payments.reduce((sum, payment) => sum + Number(payment.productos_centavos), 0);
+  const expenses = movements.filter((movement) => movement.tipo === 'EGRESO')
+    .reduce((sum, movement) => sum + Number(movement.monto_centavos), 0);
+  const withdrawals = movements.filter((movement) => movement.tipo === 'RETIRO')
+    .reduce((sum, movement) => sum + Number(movement.monto_centavos), 0);
+  return {
+    ...shift,
+    resumen: {
+      cobros: payments.length,
+      sesiones_atendidas: new Set(payments.map((payment) => payment.sesion_id)).size,
+      ingresos_centavos: income,
+      ingresos_tiempo_centavos: timeIncome,
+      ingresos_productos_centavos: productIncome,
+      egresos_centavos: expenses,
+      retiros_centavos: withdrawals,
+      resultado_neto_centavos: income - expenses,
+    },
+    cobros: payments.map(numericAmounts),
+    productos: products.map(numericAmounts),
+    movimientos: movements.map(numericAmounts),
+  };
 }
 
 async function shiftSnapshot(pool, shift) {
@@ -113,4 +170,10 @@ function audit(client, actor, action, entityId, data) {
 
 async function rollback(client) {
   try { await client.query('ROLLBACK'); } catch { /* La conexión ya no permite revertir. */ }
+}
+
+function numericAmounts(row) {
+  return Object.fromEntries(Object.entries(row).map(([key, value]) => [
+    key, value !== null && (key.endsWith('_centavos') || ['cantidad'].includes(key)) ? Number(value) : value,
+  ]));
 }

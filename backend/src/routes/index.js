@@ -119,6 +119,7 @@ export function createApiRouter(dependencies) {
   router.get('/mesas/estado', sessions.listTables);
   router.get('/caja/turno-actual', cash.current);
   router.post('/caja/turnos', validateBody(openShiftSchema), cash.open);
+  router.get('/caja/turnos/:shiftId/reporte', validateParams(shiftParamsSchema), cash.report);
   router.post('/caja/turnos/:shiftId/movimientos', validateParams(shiftParamsSchema),
     validateBody(cashMovementSchema), cash.movement);
   router.post('/caja/turnos/:shiftId/cerrar', validateParams(shiftParamsSchema),

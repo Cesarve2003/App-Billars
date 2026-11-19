@@ -3,6 +3,7 @@ import {
   ApiError, closeCashShift, getCurrentCashShift, openCashShift, registerCashMovement,
 } from '../api.js';
 import { formatMoney } from '../payment.js';
+import CashShiftReport from './CashShiftReport.jsx';
 
 const toCents = (value) => Math.max(0, Math.round((Number.parseFloat(value) || 0) * 100));
 
@@ -98,7 +99,7 @@ export default function CashPage({ token }) {
           <section className="card operation-panel"><h2>Movimientos del turno</h2>{shift.movimientos.length ? <ul className="cash-movements">{shift.movimientos.map((item) => <li key={item.id}><span>{item.tipo} · {item.motivo}</span><strong>-{formatMoney(item.monto_centavos)}</strong></li>)}</ul> : <p>Sin egresos ni retiros.</p>}</section>
         </>
       )}
-      {lastClose && <section className="card cash-summary"><div><span className="eyebrow">Último arqueo</span><h2>Turno cerrado</h2></div><div className="cash-total"><span>Diferencia</span><strong>{formatMoney(lastClose.diferencia_centavos)}</strong></div></section>}
+      {lastClose && <CashShiftReport report={lastClose} />}
     </div>
   );
 }

@@ -388,9 +388,65 @@ test('exige y arquea un turno de caja propio con movimientos auditados', async (
     .send({ efectivo_contado_centavos: 700, observacion: 'Faltante informado para revisión' }).expect(200);
   assert.equal(closed.body.turno.efectivo_esperado_centavos, 750);
   assert.equal(closed.body.turno.diferencia_centavos, -50);
+  assert.deepEqual(closed.body.turno.resumen, {
+    cobros: 0, sesiones_atendidas: 0, ingresos_centavos: 0,
+    ingresos_tiempo_centavos: 0, ingresos_productos_centavos: 0,
+    egresos_centavos: 0, retiros_centavos: 250, resultado_neto_centavos: 0,
+  });
   const afterClose = await request(context.app).get('/api/caja/turno-actual')
     .set('Authorization', `Bearer ${cashierToken}`).expect(200);
   assert.equal(afterClose.body.turno, null);
+});
+
+test('detalla ingresos, egresos, retiros y resultado neto del cierre de caja', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await context.db.query('UPDATE turnos_caja SET fondo_inicial_centavos=1000 WHERE id=$1', [ids.shift]);
+  const consumption = await addConsumption(context).expect(201);
+  const account = consumption.body.cuenta;
+  await transfer(context, {
+    modo: 'PARCIAL', version_cuenta: account.version, monto_esperado_centavos: 150,
+    numero_comprobante: 'TRF-CIERRE-001', verificado_visualmente: true,
+    monto_tiempo_centavos: 0, items: [{ consumo_id: account.consumos[0].id, cantidad: 1 }],
+  }, '60000000-0000-4000-8000-000000000020').expect(201);
+  await request(context.app).post(`/api/caja/turnos/${ids.shift}/movimientos`)
+    .set('Authorization', `Bearer ${token()}`)
+    .send({ tipo: 'EGRESO', monto_centavos: 100, motivo: 'Compra de hielo' }).expect(201);
+  await request(context.app).post(`/api/caja/turnos/${ids.shift}/movimientos`)
+    .set('Authorization', `Bearer ${token()}`)
+    .send({ tipo: 'RETIRO', monto_centavos: 200, motivo: 'Retiro preventivo' }).expect(201);
+
+  const closed = await request(context.app).post(`/api/caja/turnos/${ids.shift}/cerrar`)
+    .set('Authorization', `Bearer ${token()}`)
+    .send({ efectivo_contado_centavos: 700, observacion: 'Cierre completo' }).expect(200);
+  assert.equal(closed.body.turno.efectivo_esperado_centavos, 700);
+  assert.equal(closed.body.turno.diferencia_centavos, 0);
+  assert.deepEqual(closed.body.turno.resumen, {
+    cobros: 1, sesiones_atendidas: 1, ingresos_centavos: 150,
+    ingresos_tiempo_centavos: 0, ingresos_productos_centavos: 150,
+    egresos_centavos: 100, retiros_centavos: 200, resultado_neto_centavos: 50,
+  });
+  assert.equal(closed.body.turno.cobros[0].numero_comprobante, 'TRF-CIERRE-001');
+  assert.deepEqual(closed.body.turno.productos, [{ producto: 'Agua', cantidad: 1, monto_centavos: 150 }]);
+  assert.deepEqual(closed.body.turno.movimientos.map(({ tipo, monto_centavos, motivo }) => ({
+    tipo, monto_centavos, motivo,
+  })), [
+    { tipo: 'EGRESO', monto_centavos: 100, motivo: 'Compra de hielo' },
+    { tipo: 'RETIRO', monto_centavos: 200, motivo: 'Retiro preventivo' },
+  ]);
+
+  const report = await request(context.app).get(`/api/caja/turnos/${ids.shift}/reporte`)
+    .set('Authorization', `Bearer ${token()}`).expect(200);
+  assert.equal(report.body.turno.resumen.resultado_neto_centavos, 50);
+  await request(context.app).get(`/api/caja/turnos/${ids.shift}/reporte`)
+    .set('Authorization', `Bearer ${token(ids.otherAdmin, ids.otherTenant)}`).expect(404);
+
+  const history = await request(context.app).get('/api/historial/caja')
+    .set('Authorization', `Bearer ${token()}`).expect(200);
+  assert.equal(history.body.registros[0].ingresos_centavos, 150);
+  assert.equal(history.body.registros[0].egresos_centavos, 100);
+  assert.equal(history.body.registros[0].retiros_centavos, 200);
+  assert.equal(history.body.registros[0].resultado_neto_centavos, 50);
 });
 
 test('controla sesión programada, pausa no facturable, jugadores y cierre de tiempo', async (t) => {

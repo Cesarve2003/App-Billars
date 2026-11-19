@@ -1,4 +1,6 @@
-import { closeShift, openShift, readCurrentShift, registerCashMovement } from '../services/caja.js';
+import {
+  closeShift, openShift, readCurrentShift, readShiftReport, registerCashMovement,
+} from '../services/caja.js';
 
 export function createCashController({ pool }) {
   return {
@@ -9,6 +11,9 @@ export function createCashController({ pool }) {
     movement: async (req, res) => res.status(201).json({ movimiento: await registerCashMovement(pool, {
       actor: req.actor, shiftId: req.params.shiftId, input: req.validatedBody,
     }) }),
+    report: async (req, res) => res.json({
+      turno: await readShiftReport(pool, req.actor.tenantId, req.params.shiftId),
+    }),
     close: async (req, res) => res.json({ turno: await closeShift(pool, {
       actor: req.actor, shiftId: req.params.shiftId, input: req.validatedBody,
     }) }),

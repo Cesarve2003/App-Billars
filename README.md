@@ -21,14 +21,14 @@ Implementado y probado actualmente:
 - Pausas no facturables para ADMIN/CAJERO y aperturas retroactivas restringidas a ADMIN.
 - Conversión `LIBRE ↔ PROGRAMADA` mediante segmentos históricos; cada tramo conserva modalidad, duración y tarifa.
 - Cancelación auditada de aperturas erróneas por ADMIN/CAJERO, únicamente sin consumos ni pagos.
-- Turnos de caja obligatorios por usuario, con fondo inicial, retiros/egresos y arqueo de diferencias.
+- Turnos de caja obligatorios por usuario, con fondo inicial, retiros/egresos, arqueo y cierre detallado.
 - Todo nuevo pago queda vinculado al turno abierto del personal que lo registra.
 - Comandas desde la tarjeta de mesa con descuento atómico de stock y salida Kardex.
 - Corrección auditada de consumos: retira de la cuenta y repone siempre el stock; las mermas usan un flujo separado.
 - El tiempo programado se congela al agotarse y la mesa continúa ocupada hasta saldar la cuenta.
 - Cálculo de tiempo exacto en segundos y redondeo monetario `half-up` al centavo.
 - Monto manual de tiempo para ADMIN/CAJERO con cálculo original, diferencia, motivo y responsable auditados.
-- Historiales paginados de sesiones, cobros, consumos, inventario, caja y auditoría para ADMIN/CAJERO.
+- Historiales paginados de sesiones, cobros, consumos, inventario, caja y auditoría para ADMIN/CAJERO; Caja muestra ingresos, egresos, retiros, resultado neto y detalle de cada cierre.
 - Contrato de historial móvil aislado: CLIENTE solo consulta sesiones y cobros vinculados a su propio usuario.
 - Base móvil Expo/React Native para Android con “Mi mesa”, cronómetro, jugadores, pre-factura, historial, perfil y Socket.io.
 - Endpoint `GET /api/mi-mesa` aislado por `usuario_id`; una cuenta CLIENTE nunca puede consultar la mesa de otro usuario.

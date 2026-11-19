@@ -260,6 +260,10 @@ export async function getCurrentCashShift(token) {
   return (await authorizedJson('/api/caja/turno-actual', token))?.turno ?? null;
 }
 
+export async function getCashShiftReport(token, shiftId) {
+  return (await authorizedJson(`/api/caja/turnos/${encodeURIComponent(shiftId)}/reporte`, token)).turno;
+}
+
 export async function getStaffHistory(token, type, filters = {}) {
   const query = new URLSearchParams();
   if (filters.desde) query.set('desde', filters.desde);

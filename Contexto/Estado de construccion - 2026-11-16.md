@@ -46,6 +46,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 38. Google Sign-In nativo preparado con Android Credential Manager, Expo Dev Client, SHA-1 registrado y proyecto EAS `@cesar20/app-billars-cliente`.
 39. Selector POS de clientes Firebase por nombre/correo, vinculación segura mediante `usuario_id` y actualización inmediata de “Mi mesa”.
 40. Catálogo simplificado con productos, entrada de mercancía fechada, stock visible y opciones administrativas plegadas.
+41. Cierre de caja detallado con ingresos por tiempo/productos, egresos, retiros, resultado neto, arqueo, productos vendidos y consulta desde Historial.
 
 ## Persistencia local
 
@@ -61,8 +62,8 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 
 ## Validación ejecutada
 
-- Backend: 19 pruebas integradas aprobadas, incluidas identidad Firebase verificada, rotación móvil y autenticación de personal.
-- Frontend: 30 pruebas aprobadas en 11 archivos.
+- Backend: 20 pruebas integradas aprobadas, incluido el reporte de caja con ingresos, egresos, retiros y aislamiento por establecimiento.
+- Frontend: 31 pruebas aprobadas en 11 archivos.
 - Móvil: 2 pruebas de dominio, TypeScript estricto, Expo Doctor 20/20 y export Android aprobados.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.

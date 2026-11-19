@@ -64,10 +64,11 @@ Antes de registrar cualquier cobro, el usuario debe tener un turno propio abiert
 
 - `GET /api/caja/turno-actual`
 - `POST /api/caja/turnos`
+- `GET /api/caja/turnos/:shiftId/reporte`
 - `POST /api/caja/turnos/:shiftId/movimientos`
 - `POST /api/caja/turnos/:shiftId/cerrar`
 
-El fondo inicial se normaliza a cero cuando se omite. Los movimientos `EGRESO` y `RETIRO` exigen motivo y no pueden superar el efectivo esperado. El cierre conserva esperado, contado, diferencia y observación sin reescribir el arqueo.
+El fondo inicial se normaliza a cero cuando se omite. Los movimientos `EGRESO` y `RETIRO` exigen motivo y no pueden superar el efectivo esperado. El cierre conserva esperado, contado, diferencia y observación sin reescribir el arqueo. Su reporte separa cobros por tiempo/productos, egresos y retiros; el resultado neto es cobros validados menos `EGRESO`. Un `RETIRO` reduce el efectivo físico esperado, pero no se considera gasto.
 
 - `GET /api/sesiones/:sessionId/cuenta`
 - `PATCH /api/sesiones/:sessionId/cuenta/tiempo` con `version_cuenta`, `monto_tiempo_centavos` y motivo obligatorio cuando difiere del cálculo.
