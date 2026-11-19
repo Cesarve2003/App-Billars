@@ -12,6 +12,7 @@ function RootNavigator() {
   const { session, loading } = useSession();
   if (loading) return <View style={styles.loading}><ActivityIndicator size="large" color={colors.primary} /></View>;
   return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+    <Stack.Screen name="index" />
     <Stack.Protected guard={Boolean(session)}><Stack.Screen name="(app)" /></Stack.Protected>
     <Stack.Protected guard={!session}><Stack.Screen name="acceso" /></Stack.Protected>
   </Stack>;
