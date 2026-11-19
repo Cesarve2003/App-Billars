@@ -25,6 +25,10 @@ export const openSessionSchema = z.object({
   if (new Set(aliases).size !== aliases.length) {
     ctx.addIssue({ code: 'custom', path: ['jugadores'], message: 'No repita jugadores en la apertura.' });
   }
+  const linkedUsers = input.jugadores.filter((item) => item.usuario_id).map((item) => item.usuario_id);
+  if (new Set(linkedUsers).size !== linkedUsers.length) {
+    ctx.addIssue({ code: 'custom', path: ['jugadores'], message: 'No repita clientes registrados en la apertura.' });
+  }
 });
 
 export const reasonSchema = z.object({

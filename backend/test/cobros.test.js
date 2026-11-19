@@ -215,6 +215,25 @@ test('intercambia una identidad Firebase verificada por una sesión CLIENTE rota
   assert.equal(persisted.rows[0].firebase_uid, 'firebase-cliente-nuevo');
   assert.equal(persisted.rows[0].rol, 'CLIENTE');
 
+  const clients = await request(context.app).get('/api/clientes?busqueda=movil@example.com')
+    .set('Authorization', `Bearer ${token()}`).expect(200);
+  assert.equal(clients.body.clientes.length, 1);
+  assert.equal(clients.body.clientes[0].correo, 'movil@example.com');
+  assert.equal(clients.body.clientes[0].disponible, true);
+  await request(context.app).post(`/api/sesiones/${ids.session}/jugadores`)
+    .set('Authorization', `Bearer ${token()}`)
+    .send({ usuario_id: clients.body.clientes[0].id, alias: 'Cliente Firebase' }).expect(201);
+  await request(context.app).get('/api/mi-mesa')
+    .set('Authorization', `Bearer ${logged.body.access_token}`).expect(200)
+    .expect(({ body }) => {
+      assert.equal(body.sesion.sesion_id, ids.session);
+      assert.equal(body.jugador.alias, 'Cliente Firebase');
+    });
+  const occupiedClients = await request(context.app).get('/api/clientes?busqueda=movil')
+    .set('Authorization', `Bearer ${token()}`).expect(200);
+  assert.equal(occupiedClients.body.clientes[0].disponible, false);
+  assert.equal(occupiedClients.body.clientes[0].numero_mesa, 1);
+
   const refreshed = await request(context.app).post('/api/auth/cliente/refresh')
     .send({ refresh_token: logged.body.refresh_token }).expect(200);
   assert.notEqual(refreshed.body.refresh_token, logged.body.refresh_token);

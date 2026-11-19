@@ -44,6 +44,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 36. Intercambio seguro de ID token Firebase por JWT interno y refresh token rotatorio móvil en SecureStore.
 37. Persistencia de `firebase_uid` y `foto_url` mediante migración secuencial `008_autenticacion_clientes_firebase.sql`.
 38. Google Sign-In nativo preparado con Android Credential Manager, Expo Dev Client, SHA-1 registrado y proyecto EAS `@cesar20/app-billars-cliente`.
+39. Selector POS de clientes Firebase por nombre/correo, vinculación segura mediante `usuario_id` y actualización inmediata de “Mi mesa”.
 
 ## Persistencia local
 
@@ -60,7 +61,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 ## Validación ejecutada
 
 - Backend: 19 pruebas integradas aprobadas, incluidas identidad Firebase verificada, rotación móvil y autenticación de personal.
-- Frontend: 28 pruebas aprobadas en 11 archivos.
+- Frontend: 29 pruebas aprobadas en 11 archivos.
 - Móvil: 2 pruebas de dominio, TypeScript estricto, Expo Doctor 20/20 y export Android aprobados.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.

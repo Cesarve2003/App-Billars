@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { assert } from '../errors.js';
+import { assertAssignableClient } from './clientes.js';
 import { findConsumptions, findSession } from '../models/cuentas.js';
 import { findTable } from '../models/mesas.js';
 import { accountSnapshot } from './cuentas.js';
@@ -57,6 +58,7 @@ export async function openSession(pool, { actor, tableId, input }, clock = () =>
       establishment[0].tarifa_hora_centavos, actor.userId,
     ]);
     for (const item of input.jugadores) {
+      if (item.usuario_id) await assertAssignableClient(client, actor.tenantId, item.usuario_id, id);
       await client.query(`INSERT INTO sesion_jugadores
         (id,sesion_id,establecimiento_id,usuario_id,alias,entrada_en) VALUES ($1,$2,$3,$4,$5,$6)`,
       [randomUUID(), id, actor.tenantId, item.usuario_id ?? null, item.alias, start]);
@@ -208,11 +210,16 @@ export async function addPlayer(pool, { actor, sessionId, input }, clock = () =>
     const session = await findSession(client, sessionId, actor.tenantId, true);
     assert(['ACTIVA', 'PAUSADA', 'AGOTADA'].includes(session.estado), 409,
       'SESION_NO_ADMITE_JUGADORES', 'La sesión no admite cambios de jugadores.');
-    const { rows: active } = await client.query(`SELECT id,alias FROM sesion_jugadores
+    const { rows: active } = await client.query(`SELECT id,usuario_id,alias FROM sesion_jugadores
       WHERE sesion_id=$1 AND establecimiento_id=$2 AND salida_en IS NULL FOR UPDATE`, [sessionId, actor.tenantId]);
     assert(active.length < 4, 409, 'CAPACIDAD_MESA', 'La mesa ya tiene cuatro jugadores activos.');
     assert(!active.some((item) => item.alias.toLocaleLowerCase('es') === input.alias.toLocaleLowerCase('es')),
       409, 'JUGADOR_DUPLICADO', 'Ese alias ya está activo en la mesa.');
+    if (input.usuario_id) {
+      assert(!active.some((item) => item.usuario_id === input.usuario_id),
+        409, 'CLIENTE_DUPLICADO', 'Ese cliente ya está activo en la mesa.');
+      await assertAssignableClient(client, actor.tenantId, input.usuario_id, sessionId);
+    }
     const id = randomUUID();
     await client.query(`INSERT INTO sesion_jugadores
       (id,sesion_id,establecimiento_id,usuario_id,alias,entrada_en) VALUES ($1,$2,$3,$4,$5,$6)`,

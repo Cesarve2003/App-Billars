@@ -190,6 +190,12 @@ export async function getOperationalTables(token) {
   return (await authorizedJson('/api/mesas/estado', token))?.mesas ?? [];
 }
 
+export async function getRegisteredClients(token, search = '') {
+  const query = new URLSearchParams({ limite: '100' });
+  if (search.trim()) query.set('busqueda', search.trim());
+  return (await authorizedJson(`/api/clientes?${query}`, token))?.clientes ?? [];
+}
+
 export async function openTableSession(token, tableId, input) {
   return (await authorizedJson(`/api/mesas/${encodeURIComponent(tableId)}/sesiones`, token, {
     method: 'POST', body: JSON.stringify(input),

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   addTablePlayer, ApiError, cancelSessionConsumption, cancelTableSession, changeTableSessionModality, extendTableSession,
-  getCatalogProducts, getOperationalTables, openTableSession, pauseTableSession, removeTablePlayer,
+  getCatalogProducts, getOperationalTables, getRegisteredClients, openTableSession, pauseTableSession, removeTablePlayer,
   registerSessionConsumption, resumeTableSession, stopTableSession,
 } from '../api.js';
 import { formatDuration, formatMoney } from '../payment.js';
@@ -13,10 +13,13 @@ function normalizeError(error) {
 export default function TablesPage({ token, onCharge = () => {}, refreshKey = 0 }) {
   const [tables, setTables] = useState([]);
   const [opening, setOpening] = useState(null);
-  const [openForm, setOpenForm] = useState({ modalidad: 'LIBRE', minutos: '60', jugadores: '' });
+  const [openForm, setOpenForm] = useState({ modalidad: 'LIBRE', minutos: '60', jugadores: '', clienteId: '' });
   const [pendingAction, setPendingAction] = useState(null);
   const [actionForm, setActionForm] = useState({ motivo: '', minutos: '15' });
   const [newPlayer, setNewPlayer] = useState('');
+  const [registeredClients, setRegisteredClients] = useState([]);
+  const [clientQuery, setClientQuery] = useState('');
+  const [selectedClientId, setSelectedClientId] = useState('');
   const [playerTableId, setPlayerTableId] = useState('');
   const [orderingTableId, setOrderingTableId] = useState('');
   const [products, setProducts] = useState([]);
@@ -33,8 +36,11 @@ export default function TablesPage({ token, onCharge = () => {}, refreshKey = 0 
     setLoading(true);
     setError(null);
     try {
-      const loaded = await getOperationalTables(token);
+      const [loaded, clients] = await Promise.all([
+        getOperationalTables(token), getRegisteredClients(token),
+      ]);
       setTables(loaded);
+      setRegisteredClients(clients);
       setPlayerTableId((current) => current || loaded.find((table) => table.sesion)?.id || '');
     }
     catch (requestError) { setError(normalizeError(requestError)); }
@@ -60,17 +66,27 @@ export default function TablesPage({ token, onCharge = () => {}, refreshKey = 0 
 
   async function submitOpening(event) {
     event.preventDefault();
-    const players = openForm.jugadores.split(',').map((alias) => alias.trim()).filter(Boolean);
+    const aliases = openForm.jugadores.split(',').map((alias) => alias.trim()).filter(Boolean);
+    const registeredClient = registeredClients.find((client) => client.id === openForm.clienteId);
+    const players = [
+      ...(registeredClient ? [{ usuario_id: registeredClient.id, alias: registeredClient.nombre }] : []),
+      ...aliases.map((alias) => ({ alias })),
+    ];
+    if (!players.length || players.length > 4) {
+      setError(new ApiError(400, 'CANTIDAD_JUGADORES_INVALIDA', 'Seleccione entre uno y cuatro jugadores.'));
+      return;
+    }
     const session = await perform(() => openTableSession(token, opening.id, {
       modalidad: openForm.modalidad,
       duracion_programada_segundos: openForm.modalidad === 'PROGRAMADA'
         ? Number.parseInt(openForm.minutos, 10) * 60 : null,
-      jugadores: players.map((alias) => ({ alias })),
+      jugadores: players,
     }), `Mesa ${opening.numero} iniciada.`);
     if (session) {
       replaceSession(session); setOpening(null);
       setPlayerTableId(session.mesa_id);
-      setOpenForm({ modalidad: 'LIBRE', minutos: '60', jugadores: '' });
+      if (registeredClient) markClientOccupied(registeredClient.id, opening.numero, session.sesion_id);
+      setOpenForm({ modalidad: 'LIBRE', minutos: '60', jugadores: '', clienteId: '' });
     }
   }
 
@@ -122,9 +138,27 @@ export default function TablesPage({ token, onCharge = () => {}, refreshKey = 0 
     if (stopped) onCharge(stopped.sesion_id);
   }
 
-  async function addPlayer(table) {
+  function markClientOccupied(userId, tableNumber, sessionId) {
+    setRegisteredClients((current) => current.map((client) => client.id === userId
+      ? { ...client, disponible: false, numero_mesa: tableNumber, sesion_id: sessionId } : client));
+  }
+
+  async function addOccasionalPlayer(table) {
     const updated = await perform(() => addTablePlayer(token, table.sesion.sesion_id, { alias: newPlayer.trim() }), 'Jugador agregado.');
     if (updated) { replaceSession(updated); setNewPlayer(''); }
+  }
+
+  async function addRegisteredPlayer(table) {
+    const client = registeredClients.find((item) => item.id === selectedClientId);
+    if (!client) return;
+    const updated = await perform(() => addTablePlayer(token, table.sesion.sesion_id, {
+      usuario_id: client.id, alias: client.nombre,
+    }), `${client.nombre} fue vinculado con la mesa.`);
+    if (updated) {
+      replaceSession(updated);
+      markClientOccupied(client.id, table.numero, table.sesion.sesion_id);
+      setSelectedClientId('');
+    }
   }
 
   async function removePlayer(table, playerId) {
@@ -184,6 +218,11 @@ export default function TablesPage({ token, onCharge = () => {}, refreshKey = 0 
     table.sesion.jugadores.filter((player) => !player.salida_en).length < 4);
   const selectedPlayerTableId = playerTables.some((table) => table.id === playerTableId)
     ? playerTableId : playerTables[0]?.id ?? '';
+  const availableClients = registeredClients.filter((client) => client.disponible);
+  const normalizedClientQuery = clientQuery.trim().toLocaleLowerCase('es');
+  const visibleClients = availableClients.filter((client) => !normalizedClientQuery
+    || client.nombre.toLocaleLowerCase('es').includes(normalizedClientQuery)
+    || client.correo.toLocaleLowerCase('es').includes(normalizedClientQuery));
 
   return (
     <div className="tables-page">
@@ -208,9 +247,10 @@ export default function TablesPage({ token, onCharge = () => {}, refreshKey = 0 
           <div className="form-grid">
             <label>Modalidad<select value={openForm.modalidad} onChange={(event) => setOpenForm((current) => ({ ...current, modalidad: event.target.value }))}><option value="LIBRE">Tiempo libre</option><option value="PROGRAMADA">Tiempo programado</option></select></label>
             {openForm.modalidad === 'PROGRAMADA' && <label>Duración en minutos<input type="number" min="1" max="1440" value={openForm.minutos} onChange={(event) => setOpenForm((current) => ({ ...current, minutos: event.target.value }))} required /></label>}
-            <label className="wide">Jugadores (1–4, separados por coma)<input value={openForm.jugadores} onChange={(event) => setOpenForm((current) => ({ ...current, jugadores: event.target.value }))} placeholder="Ana, Luis" required /></label>
+            <label>Cliente con aplicación<select aria-label="Cliente registrado para abrir mesa" value={openForm.clienteId} onChange={(event) => setOpenForm((current) => ({ ...current, clienteId: event.target.value }))}><option value="">Ninguno</option>{availableClients.map((client) => <option key={client.id} value={client.id}>{client.nombre} · {client.correo}</option>)}</select></label>
+            <label className="wide">Otros jugadores ocasionales (separados por coma)<input value={openForm.jugadores} onChange={(event) => setOpenForm((current) => ({ ...current, jugadores: event.target.value }))} placeholder="Ana, Luis" /></label>
           </div>
-          <button className="primary-button">Iniciar sesión</button>
+          <button className="primary-button" disabled={!openForm.clienteId && !openForm.jugadores.trim()}>Iniciar sesión</button>
         </form>
       )}
 
@@ -269,7 +309,9 @@ export default function TablesPage({ token, onCharge = () => {}, refreshKey = 0 
           <div className="section-heading"><div><span className="eyebrow">Jugadores</span><h2>Agregar jugador a una mesa</h2></div></div>
           <div className="form-grid">
             <label>Mesa<select value={selectedPlayerTableId} onChange={(event) => setPlayerTableId(event.target.value)}>{playerTables.map((table) => <option key={table.id} value={table.id}>Mesa {table.numero}</option>)}</select></label>
-            <label>Nombre o alias del jugador<input aria-label="Nuevo jugador" value={newPlayer} onChange={(event) => setNewPlayer(event.target.value)} /><button className="compact-button nested-button" type="button" disabled={!newPlayer.trim() || !selectedPlayerTableId} onClick={() => addPlayer(tables.find((table) => table.id === selectedPlayerTableId))}>Agregar jugador</button></label>
+            <label>Buscar cliente con aplicación<input value={clientQuery} onChange={(event) => setClientQuery(event.target.value)} placeholder="Nombre o correo" /></label>
+            <label>Cliente registrado<select aria-label="Cliente registrado" value={selectedClientId} onChange={(event) => setSelectedClientId(event.target.value)}><option value="">Seleccione</option>{visibleClients.map((client) => <option key={client.id} value={client.id}>{client.nombre} · {client.correo}</option>)}</select><button className="compact-button nested-button" type="button" disabled={!selectedClientId || !selectedPlayerTableId} onClick={() => addRegisteredPlayer(tables.find((table) => table.id === selectedPlayerTableId))}>Asignar cliente</button></label>
+            <label>Nombre o alias ocasional<input aria-label="Nuevo jugador" value={newPlayer} onChange={(event) => setNewPlayer(event.target.value)} /><button className="compact-button nested-button" type="button" disabled={!newPlayer.trim() || !selectedPlayerTableId} onClick={() => addOccasionalPlayer(tables.find((table) => table.id === selectedPlayerTableId))}>Agregar ocasional</button></label>
           </div>
         </section>
       )}

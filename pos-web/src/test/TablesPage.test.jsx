@@ -25,6 +25,7 @@ describe('TablesPage', () => {
     };
     const fetchMock = vi.fn(async (url, options = {}) => {
       if (url.endsWith('/mesas/estado')) return response({ mesas: [table] });
+      if (url.includes('/clientes?')) return response({ clientes: [] });
       if (url.endsWith('/mesas/table-1/sesiones') && options.method === 'POST') {
         return response({ sesion: session }, 201);
       }
@@ -43,7 +44,7 @@ describe('TablesPage', () => {
     await user.selectOptions(within(form).getByLabelText('Modalidad'), 'PROGRAMADA');
     await user.clear(within(form).getByLabelText('Duración en minutos'));
     await user.type(within(form).getByLabelText('Duración en minutos'), '60');
-    await user.type(within(form).getByLabelText(/Jugadores/), 'Ana');
+    await user.type(within(form).getByLabelText(/Otros jugadores ocasionales/), 'Ana');
     await user.click(within(form).getByRole('button', { name: 'Iniciar sesión' }));
     expect(await screen.findByText('01:00:00')).toBeInTheDocument();
     const post = fetchMock.mock.calls.find(([url]) => url.endsWith('/mesas/table-1/sesiones'));
@@ -54,7 +55,7 @@ describe('TablesPage', () => {
     expect(screen.queryByRole('heading', { name: 'Opciones para mesas activas' })).not.toBeInTheDocument();
     const playersSection = screen.getByRole('heading', { name: 'Agregar jugador a una mesa' }).closest('section');
     await user.type(within(playersSection).getByLabelText('Nuevo jugador'), 'Luis');
-    await user.click(within(playersSection).getByRole('button', { name: 'Agregar jugador' }));
+    await user.click(within(playersSection).getByRole('button', { name: 'Agregar ocasional' }));
     expect(await screen.findByText('Luis')).toBeInTheDocument();
     const playerCall = fetchMock.mock.calls.find(([url]) => url.endsWith('/sesiones/session-1/jugadores'));
     expect(JSON.parse(playerCall[1].body)).toEqual({ alias: 'Luis' });
@@ -84,6 +85,7 @@ describe('TablesPage', () => {
     const table = { id: 'table-2', numero: 2, nombre: null, activo: true, estado: 'OCUPADA', sesion: session };
     const fetchMock = vi.fn(async (url, options = {}) => {
       if (url.endsWith('/mesas/estado')) return response({ mesas: [table] });
+      if (url.includes('/clientes?')) return response({ clientes: [] });
       if (url.endsWith('/sesiones/session-2/cambiar-modalidad')) {
         return response({ sesion: { ...session, modalidad: 'PROGRAMADA', duracion_programada_segundos: 3600, segundos_restantes: 3600 } });
       }
@@ -143,6 +145,7 @@ describe('TablesPage', () => {
       if (url.endsWith('/mesas/estado')) return response({ mesas: [{
         id: 'table-live-charge', numero: 5, activo: true, estado: 'OCUPADA', sesion: session,
       }] });
+      if (url.includes('/clientes?')) return response({ clientes: [] });
       if (url.endsWith('/sesiones/session-live-charge/detener') && options.method === 'POST') {
         return response({ sesion: { ...session, estado_sesion: 'POR_COBRAR' } });
       }
@@ -169,6 +172,7 @@ describe('TablesPage', () => {
       if (url.endsWith('/mesas/estado')) return response({ mesas: [{
         id: 'table-order', numero: 4, activo: true, estado: 'OCUPADA', sesion: session,
       }] });
+      if (url.includes('/clientes?')) return response({ clientes: [] });
       if (url.endsWith('/catalogo/productos')) return response({ productos: [product] });
       if (url.endsWith('/sesiones/session-order/consumos') && options.method === 'POST') {
         return response({
@@ -214,5 +218,39 @@ describe('TablesPage', () => {
     expect(JSON.parse(cancellationCall[1].body)).toEqual({
       motivo: 'Se agregó por equivocación',
     });
+  });
+
+  it('vincula un cliente registrado con una mesa activa', async () => {
+    const client = {
+      id: 'client-mobile', nombre: 'Cliente Móvil', correo: 'movil@example.com', disponible: true,
+    };
+    const session = {
+      sesion_id: 'session-client', mesa_id: 'table-client', estado_sesion: 'ACTIVA',
+      estado_mesa: 'OCUPADA', modalidad: 'LIBRE', segundos_facturables: 60,
+      tiempo_saldo_centavos: 10, consumos: [],
+      jugadores: [{ id: 'player-guest', alias: 'Invitado', salida_en: null }],
+    };
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      if (url.endsWith('/mesas/estado')) return response({ mesas: [{
+        id: 'table-client', numero: 6, activo: true, estado: 'OCUPADA', sesion: session,
+      }] });
+      if (url.includes('/clientes?')) return response({ clientes: [client] });
+      if (url.endsWith('/sesiones/session-client/jugadores') && options.method === 'POST') {
+        return response({ sesion: { ...session, jugadores: [
+          ...session.jugadores, { id: 'player-mobile', usuario_id: client.id, alias: client.nombre, salida_en: null },
+        ] } }, 201);
+      }
+      throw new Error(`URL inesperada: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(<TablesPage token="jwt-cajero" />);
+
+    const section = (await screen.findByRole('heading', { name: 'Agregar jugador a una mesa' })).closest('section');
+    await user.selectOptions(within(section).getByLabelText('Cliente registrado'), client.id);
+    await user.click(within(section).getByRole('button', { name: 'Asignar cliente' }));
+    expect(await screen.findByText('Cliente Móvil fue vinculado con la mesa.')).toBeInTheDocument();
+    const call = fetchMock.mock.calls.find(([url]) => url.endsWith('/sesiones/session-client/jugadores'));
+    expect(JSON.parse(call[1].body)).toEqual({ usuario_id: client.id, alias: client.nombre });
   });
 });

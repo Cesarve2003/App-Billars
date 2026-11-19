@@ -38,6 +38,7 @@ import {
   changePasswordSchema, clientRefreshSchema, createCashierSchema, firebaseClientLoginSchema,
   loginSchema, resetStaffPasswordSchema, staffParamsSchema, updateStaffSchema,
 } from '../validators/auth.js';
+import { clientSearchSchema } from '../validators/clientes.js';
 
 export function createApiRouter(dependencies) {
   const router = Router();
@@ -77,6 +78,7 @@ export function createApiRouter(dependencies) {
     validateParams(personalHistoryParamsSchema), validateQuery(historyQuerySchema), history.personal);
   router.get('/mi-mesa', requireRoles('CLIENTE'), clients.currentTable);
   router.use(requireRoles('ADMIN', 'CAJERO'));
+  router.get('/clientes', validateQuery(clientSearchSchema), clients.list);
   router.get('/historial/:tipo', validateParams(staffHistoryParamsSchema),
     validateQuery(historyQuerySchema), history.staff);
   router.get('/personal', requireRoles('ADMIN'), staff.list);
