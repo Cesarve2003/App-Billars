@@ -110,7 +110,7 @@ export function createApiRouter(dependencies) {
     validateBody(createProductSchema), catalog.createProduct);
   router.patch('/catalogo/productos/:productId', requireRoles('ADMIN'),
     validateParams(productParamsSchema), validateBody(updateProductSchema), catalog.updateProduct);
-  router.post('/inventario/productos/:productId/entradas', requireRoles('ADMIN'),
+  router.post('/inventario/productos/:productId/entradas',
     validateParams(productParamsSchema), validateBody(stockEntrySchema), catalog.stockEntry);
   router.post('/inventario/productos/:productId/ajustes', requireRoles('ADMIN'),
     validateParams(productParamsSchema), validateBody(stockAdjustmentSchema), catalog.stockAdjustment);
@@ -126,9 +126,9 @@ export function createApiRouter(dependencies) {
   router.post('/mesas/:mesaId/sesiones', validateParams(tableSessionParamsSchema),
     validateBody(openSessionSchema), sessions.open);
   router.get('/sesiones/:sessionId', validateParams(sessionOperationParamsSchema), sessions.get);
-  router.post('/sesiones/:sessionId/pausar', requireRoles('ADMIN'),
+  router.post('/sesiones/:sessionId/pausar',
     validateParams(sessionOperationParamsSchema), validateBody(reasonSchema), sessions.pause);
-  router.post('/sesiones/:sessionId/reanudar', requireRoles('ADMIN'),
+  router.post('/sesiones/:sessionId/reanudar',
     validateParams(sessionOperationParamsSchema), sessions.resume);
   router.post('/sesiones/:sessionId/extender', validateParams(sessionOperationParamsSchema),
     validateBody(extendSessionSchema), sessions.extend);

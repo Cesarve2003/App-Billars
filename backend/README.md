@@ -44,7 +44,7 @@ Las rutas POS requieren `Authorization: Bearer <JWT>` de un `ADMIN` o `CAJERO` a
 - `GET /api/mesas/estado`
 - `POST /api/mesas/:mesaId/sesiones`
 - `GET /api/sesiones/:sessionId`
-- `POST /api/sesiones/:sessionId/pausar` y `/reanudar` (solo ADMIN)
+- `POST /api/sesiones/:sessionId/pausar` y `/reanudar` (ADMIN/CAJERO)
 - `POST /api/sesiones/:sessionId/extender`
 - `POST /api/sesiones/:sessionId/cambiar-modalidad`
 - `POST /api/sesiones/:sessionId/jugadores`

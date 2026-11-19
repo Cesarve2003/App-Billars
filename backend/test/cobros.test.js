@@ -330,7 +330,7 @@ test('ADMIN configura catálogo y registra una entrada Kardex atómica', async (
     .send({ cantidad: 12, proveedor_id: supplier.body.proveedor.id, costo_unitario_centavos: 85 })
     .expect(400);
   const entry = await request(context.app).post(`/api/inventario/productos/${product.body.producto.id}/entradas`)
-    .set('Authorization', `Bearer ${token()}`)
+    .set('Authorization', `Bearer ${token(ids.cashier, ids.tenant, 'CAJERO')}`)
     .send({
       cantidad: 12, proveedor_id: supplier.body.proveedor.id,
       costo_unitario_centavos: 85, fecha_documento: '2026-11-13',
@@ -346,6 +346,9 @@ test('ADMIN configura catálogo y registra una entrada Kardex atómica', async (
     .set('Authorization', `Bearer ${token()}`).expect(200);
   assert.equal(kardex.body.movimientos[0].proveedor, 'Distribuidora Central');
   assert.equal(kardex.body.movimientos[0].costo_total_centavos, 1020);
+  const products = await request(context.app).get('/api/catalogo/productos')
+    .set('Authorization', `Bearer ${token(ids.cashier, ids.tenant, 'CAJERO')}`).expect(200);
+  assert.equal(products.body.productos.find((item) => item.id === product.body.producto.id).ultima_entrada_fecha, '2026-11-13');
 
   const adjustment = await request(context.app).post(`/api/inventario/productos/${product.body.producto.id}/ajustes`)
     .set('Authorization', `Bearer ${token()}`)
@@ -396,6 +399,11 @@ test('controla sesión programada, pausa no facturable, jugadores y cierre de ti
   await context.db.query(`INSERT INTO mesas (id,establecimiento_id,numero,estado)
     VALUES ($1,$2,2,'DISPONIBLE')`, [ids.secondTable, ids.tenant]);
   const actor = { userId: ids.admin, tenantId: ids.tenant, role: 'ADMIN' };
+  await request(context.app).post(`/api/sesiones/${ids.session}/pausar`)
+    .set('Authorization', `Bearer ${token(ids.cashier, ids.tenant, 'CAJERO')}`)
+    .send({ motivo: 'Pausa solicitada desde caja' }).expect(200);
+  await request(context.app).post(`/api/sesiones/${ids.session}/reanudar`)
+    .set('Authorization', `Bearer ${token(ids.cashier, ids.tenant, 'CAJERO')}`).expect(200);
   let now = new Date('2026-11-16T12:00:00.000Z');
   const clock = () => new Date(now);
   const opened = await openSession(context.pool, {

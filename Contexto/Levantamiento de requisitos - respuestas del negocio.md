@@ -44,7 +44,7 @@ Estado: levantamiento general completado; base aprobada para iniciar construcci�
 | Decisión | Respuesta confirmada |
 |---|---|
 | Fin de tiempo programado | Detener el tiempo facturable y emitir alertas; mantener mesa ocupada hasta extensión o cierre |
-| Pausas | Solo ADMIN, con motivo obligatorio y auditoría |
+| Pausas | ADMIN y CAJERO, con motivo obligatorio y auditoría |
 | Inicio retroactivo | Solo ADMIN, dentro del turno operativo, con motivo obligatorio |
 | Jugadores por mesa | De 1 a 4 jugadores |
 
@@ -499,7 +499,7 @@ El alcance completo incluye local-first, sincronización cloud, POS offline, inv
 | Importe final de tiempo | ADMIN y CAJERO pueden ingresar un monto manual con motivo obligatorio cuando difiera |
 | Cobro mínimo | No existe |
 | Apertura errónea | ADMIN y CAJERO pueden cancelar con motivo/auditoría |
-| Pausa | Intervalo no facturable; solo ADMIN inicia/finaliza |
+| Pausa | Intervalo no facturable; ADMIN o CAJERO inicia/finaliza |
 
 ### Fórmula aprobada
 

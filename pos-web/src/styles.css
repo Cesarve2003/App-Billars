@@ -141,6 +141,7 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .empty-state { padding: 30px; text-align: center; color: var(--muted); }
 .empty-state h2 { color: var(--ink); }
 .catalog-page { display: grid; gap: 24px; }
+.catalog-action-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); align-items: start; gap: 24px; }
 .catalog-top-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 .inline-create { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
 .chip-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 15px; }
@@ -151,12 +152,18 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .product-form-grid label, .product-row label { color: var(--muted); font-size: .72rem; font-weight: 700; }
 .product-form-grid input, .product-form-grid select, .product-row input { margin-top: 6px; }
 .product-list { display: grid; gap: 10px; }
-.product-row { display: grid; grid-template-columns: minmax(140px, 1.2fr) 95px repeat(2, 90px) auto auto auto; align-items: end; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 13px; }
+.product-row { display: grid; grid-template-columns: minmax(180px, 1.2fr) 105px repeat(2, 90px) auto auto; align-items: end; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 13px; }
 .product-identity strong, .product-identity small, .stock-low strong, .stock-low small, .stock-ok strong, .stock-ok small { display: block; }
 .product-identity small, .stock-low small, .stock-ok small { color: var(--muted); margin-top: 4px; font-size: .72rem; }
 .stock-low strong { color: #ff8b7c; }
 .stock-ok strong { color: var(--success); }
-.row-total { display: none; }
+.product-readonly-price { align-self: center; color: var(--muted); }
+.product-readonly-price strong { color: var(--gold); margin-left: 5px; }
+.catalog-advanced { overflow: hidden; }
+.catalog-advanced > summary { cursor: pointer; padding: 20px 26px; color: var(--gold); font-weight: 800; }
+.catalog-advanced[open] > summary { border-bottom: 1px solid var(--line); }
+.catalog-advanced > .catalog-top-grid, .catalog-advanced > form { padding: 24px; }
+.catalog-advanced .configuration-card { box-shadow: none; }
 .entry-grid { grid-template-columns: 1fr 1fr .6fr .8fr; }
 .entry-grid .wide { grid-column: 1 / -1; }
 .adjustment-grid { grid-template-columns: 1fr .6fr; }

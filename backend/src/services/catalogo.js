@@ -49,6 +49,9 @@ export function updateSupplier(pool, context) {
 export async function listProducts(pool, tenantId) {
   const { rows } = await pool.query(`SELECT p.id,p.nombre,p.categoria_id,c.nombre AS categoria,
       p.precio_centavos,p.costo_unitario_centavos,p.stock,p.stock_minimo,p.activo,p.actualizado_en,
+      (SELECT max(k.fecha_documento)::text FROM kardex_movimientos k
+        WHERE k.producto_id=p.id AND k.establecimiento_id=p.establecimiento_id AND k.tipo='ENTRADA')
+        AS ultima_entrada_fecha,
       (p.stock <= p.stock_minimo) AS stock_bajo
     FROM productos p LEFT JOIN categorias_productos c
       ON c.id=p.categoria_id AND c.establecimiento_id=p.establecimiento_id

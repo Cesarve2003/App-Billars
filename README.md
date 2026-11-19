@@ -18,7 +18,7 @@ Implementado y probado actualmente:
 - Catálogo configurable: categorías, proveedores, productos, precios, costos y stock mínimo.
 - Inventario Kardex: entradas con proveedor/costo/observación y ajustes físicos auditados.
 - Operación de mesas con sesiones libres o programadas, jugadores activos y cronómetros en segundos.
-- Pausas no facturables y aperturas retroactivas restringidas a ADMIN; extensiones para ADMIN/CAJERO.
+- Pausas no facturables para ADMIN/CAJERO y aperturas retroactivas restringidas a ADMIN.
 - Conversión `LIBRE ↔ PROGRAMADA` mediante segmentos históricos; cada tramo conserva modalidad, duración y tarifa.
 - Cancelación auditada de aperturas erróneas por ADMIN/CAJERO, únicamente sin consumos ni pagos.
 - Turnos de caja obligatorios por usuario, con fondo inicial, retiros/egresos y arqueo de diferencias.

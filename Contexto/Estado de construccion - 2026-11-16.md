@@ -12,7 +12,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 4. Sesiones de mesa con modalidad libre o programada y tarifa histórica congelada.
 5. Asignación de 1 a 4 jugadores activos por mesa, con entrada y salida registradas.
 6. Apertura retroactiva restringida a ADMIN y limitada a 24 horas.
-7. Pausa no facturable y reanudación restringidas a ADMIN.
+7. Pausa no facturable y reanudación disponibles para ADMIN y CAJERO, siempre auditadas.
 8. Extensión de sesiones programadas para ADMIN y CAJERO.
 9. Cálculo exacto por segundos con redondeo monetario `half-up`.
 10. Alerta lógica cuando restan 2 minutos y congelación del cobro al agotarse el tiempo programado.
@@ -45,6 +45,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 37. Persistencia de `firebase_uid` y `foto_url` mediante migración secuencial `008_autenticacion_clientes_firebase.sql`.
 38. Google Sign-In nativo preparado con Android Credential Manager, Expo Dev Client, SHA-1 registrado y proyecto EAS `@cesar20/app-billars-cliente`.
 39. Selector POS de clientes Firebase por nombre/correo, vinculación segura mediante `usuario_id` y actualización inmediata de “Mi mesa”.
+40. Catálogo simplificado con productos, entrada de mercancía fechada, stock visible y opciones administrativas plegadas.
 
 ## Persistencia local
 
@@ -61,7 +62,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 ## Validación ejecutada
 
 - Backend: 19 pruebas integradas aprobadas, incluidas identidad Firebase verificada, rotación móvil y autenticación de personal.
-- Frontend: 29 pruebas aprobadas en 11 archivos.
+- Frontend: 30 pruebas aprobadas en 11 archivos.
 - Móvil: 2 pruebas de dominio, TypeScript estricto, Expo Doctor 20/20 y export Android aprobados.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.

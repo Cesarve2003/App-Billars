@@ -84,7 +84,8 @@ export async function readSession(pool, sessionId, tenantId, clock = () => new D
 }
 
 export async function pauseSession(pool, { actor, sessionId, reason }, clock = () => new Date()) {
-  assert(actor.role === 'ADMIN', 403, 'PAUSA_SOLO_ADMIN', 'Solo ADMIN puede pausar una sesión.');
+  assert(['ADMIN', 'CAJERO'].includes(actor.role), 403, 'PAUSA_SOLO_PERSONAL',
+    'Solo el personal puede pausar una sesión.');
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -105,7 +106,8 @@ export async function pauseSession(pool, { actor, sessionId, reason }, clock = (
 }
 
 export async function resumeSession(pool, { actor, sessionId }, clock = () => new Date()) {
-  assert(actor.role === 'ADMIN', 403, 'PAUSA_SOLO_ADMIN', 'Solo ADMIN puede reanudar una sesión pausada.');
+  assert(['ADMIN', 'CAJERO'].includes(actor.role), 403, 'PAUSA_SOLO_PERSONAL',
+    'Solo el personal puede reanudar una sesión pausada.');
   const client = await pool.connect();
   try {
     await client.query('BEGIN');

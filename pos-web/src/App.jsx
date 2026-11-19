@@ -203,7 +203,7 @@ export default function App({ socketFactory = connectPosSocket }) {
             ) : <div className="card closed-card"><h2>Sesión finalizada</h2><p>El servidor no permite registrar más cobros en esta sesión.</p></div>}
           </div>
         )}
-        </> : screen === 'mesas' ? <TablesPage token={token} onCharge={openSessionCharge} refreshKey={realtimeRevision.tables} /> : screen === 'caja' ? <CashPage token={token} /> : screen === 'catalogo' ? <CatalogPage token={token} /> : screen === 'historiales' ? <HistoryPage token={token} refreshKey={realtimeRevision.history} /> : screen === 'personal' ? <StaffPage token={token} /> : <ConfigurationPage token={token} />}
+        </> : screen === 'mesas' ? <TablesPage token={token} onCharge={openSessionCharge} refreshKey={realtimeRevision.tables} /> : screen === 'caja' ? <CashPage token={token} /> : screen === 'catalogo' ? <CatalogPage token={token} role={auth.user.rol} /> : screen === 'historiales' ? <HistoryPage token={token} refreshKey={realtimeRevision.history} /> : screen === 'personal' ? <StaffPage token={token} /> : <ConfigurationPage token={token} />}
       </main>
     </div>
   );
