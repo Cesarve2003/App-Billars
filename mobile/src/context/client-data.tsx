@@ -2,6 +2,7 @@ import { AppState } from 'react-native';
 import { createContext, type PropsWithChildren, use, useCallback, useEffect, useMemo, useState } from 'react';
 import { io } from 'socket.io-client';
 import { API_URL, getCurrentTable } from '@/lib/api';
+import { paymentSuccessNotice, type PaymentSuccessNotice } from '@/lib/client-events';
 import { useSession } from './session';
 import type { CurrentTable } from '@/types';
 
@@ -10,6 +11,8 @@ type ClientDataValue = {
   loading: boolean;
   error: string | null;
   connected: boolean;
+  paymentNotice: PaymentSuccessNotice | null;
+  dismissPaymentNotice: () => void;
   refresh: () => Promise<void>;
 };
 
@@ -21,6 +24,7 @@ export function ClientDataProvider({ children }: PropsWithChildren) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
+  const [paymentNotice, setPaymentNotice] = useState<PaymentSuccessNotice | null>(null);
 
   const refresh = useCallback(async () => {
     if (!session) return;
@@ -70,12 +74,18 @@ export function ClientDataProvider({ children }: PropsWithChildren) {
       refresh();
     });
     socket.on('cuenta:actualizada', refresh);
-    socket.on('pago:exitoso', refresh);
+    socket.on('pago:exitoso', (payload: unknown) => {
+      const notice = paymentSuccessNotice(payload);
+      if (notice) setPaymentNotice(notice);
+      void refresh();
+    });
     return () => { socket.disconnect(); };
   }, [session, refresh]);
 
-  const value = useMemo(() => ({ current, loading, error, connected, refresh }),
-    [current, loading, error, connected, refresh]);
+  const dismissPaymentNotice = useCallback(() => setPaymentNotice(null), []);
+  const value = useMemo(() => ({
+    current, loading, error, connected, paymentNotice, dismissPaymentNotice, refresh,
+  }), [current, loading, error, connected, paymentNotice, dismissPaymentNotice, refresh]);
   return <ClientDataContext value={value}>{children}</ClientDataContext>;
 }
 

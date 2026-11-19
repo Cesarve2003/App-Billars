@@ -39,7 +39,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 31. Base móvil Expo SDK 58 con Expo Router, identidad protegida, SecureStore y configuración API por entorno.
 32. Pantallas móviles de mesa, cronómetro, jugadores, pre-factura, historial personal y perfil.
 33. Endpoint `GET /api/mi-mesa` restringido a CLIENTE y aislado en PostgreSQL por `usuario_id` y establecimiento.
-34. Socket.io móvil preparado para asignación de mesa, cambios de cuenta y confirmación de pagos en tiempo real.
+34. Socket.io móvil para asignación de mesa, cambios de cuenta y confirmación de pagos en tiempo real.
 35. Firebase Authentication real para registro, verificación, ingreso y recuperación por correo.
 36. Intercambio seguro de ID token Firebase por JWT interno y refresh token rotatorio móvil en SecureStore.
 37. Persistencia de `firebase_uid` y `foto_url` mediante migración secuencial `008_autenticacion_clientes_firebase.sql`.
@@ -48,6 +48,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 40. Catálogo simplificado con productos, entrada de mercancía fechada, stock visible y opciones administrativas plegadas.
 41. Cierre de caja detallado con ingresos por tiempo/productos, egresos, retiros, resultado neto, arqueo, productos vendidos y consulta desde Historial.
 42. Contrato completo de cuenta después de ajustes, consumos y pagos parciales; el POS conserva jugadores y evita pantallas negras ante respuestas antiguas incompletas.
+43. Diálogo móvil global “Pago exitoso” con monto y comprobante, mostrado al cliente vinculado cuando el POS valida la transferencia.
 
 ## Persistencia local
 
@@ -65,7 +66,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 
 - Backend: 20 pruebas integradas aprobadas, incluido el reporte de caja con ingresos, egresos, retiros y aislamiento por establecimiento.
 - Frontend: 32 pruebas aprobadas en 11 archivos.
-- Móvil: 2 pruebas de dominio, TypeScript estricto, Expo Doctor 20/20 y export Android aprobados.
+- Móvil: 4 pruebas de dominio/eventos, TypeScript estricto, lint y Expo Doctor 20/20 aprobados.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.
 - Flujo comprobado contra PostgreSQL real: crear mesa temporal, abrir sesión programada, pausar, reanudar, extender, agregar/retirar jugador y detener.

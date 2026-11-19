@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
 import { Text, type ColorValue } from 'react-native';
 import { ClientDataProvider } from '@/context/client-data';
+import { PaymentSuccessModal } from '@/components/PaymentSuccessModal';
 import { colors } from '@/theme';
 
 function createTabIcon(value: string) {
@@ -20,5 +21,5 @@ export default function AppLayout() {
     <Tabs.Screen name="cuenta" options={{ title: 'Pre-factura', tabBarIcon: createTabIcon('$') }} />
     <Tabs.Screen name="historial" options={{ title: 'Historial', tabBarIcon: createTabIcon('≡') }} />
     <Tabs.Screen name="perfil" options={{ title: 'Perfil', tabBarIcon: createTabIcon('○') }} />
-  </Tabs></ClientDataProvider>;
+  </Tabs><PaymentSuccessModal /></ClientDataProvider>;
 }
