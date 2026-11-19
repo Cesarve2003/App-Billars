@@ -211,7 +211,7 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
         Jugador asociado <span className="optional">opcional</span>
         <select id="player" value={playerId} onChange={(event) => changed(() => setPlayerId(event.target.value))}>
           <option value="">Cuenta general de la mesa</option>
-          {account.jugadores.map((player) => <option key={player.id} value={player.id}>{player.alias}</option>)}
+          {(account.jugadores ?? []).map((player) => <option key={player.id} value={player.id}>{player.alias}</option>)}
         </select>
       </label>
 

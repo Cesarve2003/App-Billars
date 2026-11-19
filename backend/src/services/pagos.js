@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { assert } from '../errors.js';
 import { findSession, findConsumptions } from '../models/cuentas.js';
-import { accountSnapshot } from './cuentas.js';
+import { accountSnapshot, accountSnapshotWithPlayers } from './cuentas.js';
 
 export function requestHash(sessionId, input, imageHash) {
   return createHash('sha256').update(JSON.stringify({
@@ -126,9 +126,10 @@ export async function registerTransfer(pool, storage, { actor, sessionId, input,
       await client.query("UPDATE mesas SET estado='DISPONIBLE' WHERE id=$1 AND establecimiento_id=$2",
         [session.mesa_id, actor.tenantId]);
     }
-    const updated = accountSnapshot(
+    const updated = await accountSnapshotWithPlayers(
+      client,
       await findSession(client, sessionId, actor.tenantId),
-      await findConsumptions(client, sessionId, actor.tenantId), now,
+      await findConsumptions(client, sessionId, actor.tenantId), actor.tenantId, now,
     );
     assert(!close || updated.saldo_centavos === 0, 409, 'SALDO_PENDIENTE', 'No puede liberar una mesa con deuda.');
     const timeSummary = {

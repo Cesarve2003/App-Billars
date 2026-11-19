@@ -68,6 +68,14 @@ export function accountSnapshot(session, consumptions, now = new Date()) {
   };
 }
 
+export async function accountSnapshotWithPlayers(client, session, consumptions, tenantId, now = new Date()) {
+  const { rows: players } = await client.query(
+    'SELECT id, alias FROM sesion_jugadores WHERE sesion_id=$1 AND establecimiento_id=$2 ORDER BY alias',
+    [session.id, tenantId],
+  );
+  return { ...accountSnapshot(session, consumptions, now), jugadores: players };
+}
+
 export async function adjustTimeCharge(pool, { actor, sessionId, input }, clock = () => new Date()) {
   const client = await pool.connect();
   try {
@@ -103,8 +111,8 @@ export async function adjustTimeCharge(pool, { actor, sessionId, input }, clock 
         tiempo_ajustado_por=NULL, tiempo_ajustado_en=NULL, version=version+1
         WHERE id=$1 AND establecimiento_id=$2`, [sessionId, actor.tenantId]);
     }
-    const updated = accountSnapshot(
-      await findSession(client, sessionId, actor.tenantId), consumptions, now,
+    const updated = await accountSnapshotWithPlayers(
+      client, await findSession(client, sessionId, actor.tenantId), consumptions, actor.tenantId, now,
     );
     await client.query(`INSERT INTO auditoria
       (id,establecimiento_id,usuario_id,accion,entidad_id,datos)
@@ -185,11 +193,7 @@ export async function readAccount(pool, sessionId, tenantId, clock = () => new D
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const session = await findSession(client, sessionId, tenantId);
     const consumptions = await findConsumptions(client, sessionId, tenantId);
-    const { rows: players } = await client.query(
-      'SELECT id, alias FROM sesion_jugadores WHERE sesion_id=$1 AND establecimiento_id=$2 ORDER BY alias',
-      [sessionId, tenantId],
-    );
-    const result = { ...accountSnapshot(session, consumptions, clock()), jugadores: players };
+    const result = await accountSnapshotWithPlayers(client, session, consumptions, tenantId, clock());
     await client.query('COMMIT');
     return result;
   } catch (error) {

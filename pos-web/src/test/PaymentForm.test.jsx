@@ -62,4 +62,12 @@ describe('PaymentForm', () => {
       motivo: 'Se cobran cincuenta minutos',
     });
   });
+
+  it('no derriba la pantalla si una actualización anterior omite jugadores', () => {
+    const { jugadores: _players, ...accountWithoutPlayers } = account;
+    render(<PaymentForm account={accountWithoutPlayers} token="jwt" sessionId={account.sesion_id}
+      onPaid={vi.fn()} />);
+    expect(screen.getByRole('combobox', { name: /Jugador asociado/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Cuenta general de la mesa' })).toBeInTheDocument();
+  });
 });

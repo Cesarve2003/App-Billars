@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { assert } from '../errors.js';
 import { findConsumptions, findSession } from '../models/cuentas.js';
 import { findProduct } from '../models/productos.js';
-import { accountSnapshot } from './cuentas.js';
+import { accountSnapshotWithPlayers } from './cuentas.js';
 
 export async function registerConsumption(pool, { actor, sessionId, input }, clock = () => new Date()) {
   const client = await pool.connect();
@@ -40,7 +40,9 @@ export async function registerConsumption(pool, { actor, sessionId, input }, clo
     const now = clock();
     const updatedSession = await findSession(client, sessionId, actor.tenantId);
     const updatedConsumptions = await findConsumptions(client, sessionId, actor.tenantId);
-    const account = accountSnapshot(updatedSession, updatedConsumptions, now);
+    const account = await accountSnapshotWithPlayers(
+      client, updatedSession, updatedConsumptions, actor.tenantId, now,
+    );
     const eventId = randomUUID();
     await client.query(`INSERT INTO eventos_pendientes (id,establecimiento_id,evento,payload)
       VALUES ($1,$2,'cuenta:actualizada',$3)`, [eventId, actor.tenantId,
@@ -118,7 +120,9 @@ export async function cancelConsumption(pool, { actor, sessionId, consumptionId,
     ]);
     const updatedSession = await findSession(client, sessionId, actor.tenantId);
     const updatedConsumptions = await findConsumptions(client, sessionId, actor.tenantId);
-    const account = accountSnapshot(updatedSession, updatedConsumptions, now);
+    const account = await accountSnapshotWithPlayers(
+      client, updatedSession, updatedConsumptions, actor.tenantId, now,
+    );
     const eventId = randomUUID();
     await client.query(`INSERT INTO eventos_pendientes (id,establecimiento_id,evento,payload)
       VALUES ($1,$2,'cuenta:actualizada',$3)`, [eventId, actor.tenantId,

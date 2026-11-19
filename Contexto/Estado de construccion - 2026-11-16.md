@@ -47,6 +47,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 39. Selector POS de clientes Firebase por nombre/correo, vinculación segura mediante `usuario_id` y actualización inmediata de “Mi mesa”.
 40. Catálogo simplificado con productos, entrada de mercancía fechada, stock visible y opciones administrativas plegadas.
 41. Cierre de caja detallado con ingresos por tiempo/productos, egresos, retiros, resultado neto, arqueo, productos vendidos y consulta desde Historial.
+42. Contrato completo de cuenta después de ajustes, consumos y pagos parciales; el POS conserva jugadores y evita pantallas negras ante respuestas antiguas incompletas.
 
 ## Persistencia local
 
@@ -63,7 +64,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 ## Validación ejecutada
 
 - Backend: 20 pruebas integradas aprobadas, incluido el reporte de caja con ingresos, egresos, retiros y aislamiento por establecimiento.
-- Frontend: 31 pruebas aprobadas en 11 archivos.
+- Frontend: 32 pruebas aprobadas en 11 archivos.
 - Móvil: 2 pruebas de dominio, TypeScript estricto, Expo Doctor 20/20 y export Android aprobados.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.

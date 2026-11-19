@@ -724,6 +724,7 @@ test('ADMIN y CAJERO ajustan el monto de tiempo detenido sin alterar los segundo
   assert.equal(adjusted.body.cuenta.tiempo_ajuste_centavos, -20);
   assert.equal(adjusted.body.cuenta.saldo_centavos, 600);
   assert.equal(adjusted.body.cuenta.tiempo_ajustado_por, ids.cashier);
+  assert.deepEqual(adjusted.body.cuenta.jugadores, []);
 
   const payment = await transfer(context, {
     modo: 'TOTAL', version_cuenta: adjusted.body.cuenta.version,
@@ -786,6 +787,7 @@ test('el parcial es idempotente, no toca stock y no libera la mesa', async (t) =
   assert.equal(first.body.cuenta.estado_sesion, 'ACTIVA');
   assert.equal(first.body.cuenta.estado_mesa, 'OCUPADA');
   assert.equal(first.body.cuenta.consumos[0].cantidad_pagada, 1);
+  assert.deepEqual(first.body.cuenta.jugadores, []);
   assert.equal((await context.db.query('SELECT stock FROM productos WHERE id=$1', [ids.product])).rows[0].stock, 1);
 
   const retry = await transfer(context, data, key).expect(200);
