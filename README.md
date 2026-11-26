@@ -27,7 +27,7 @@ Implementado y probado actualmente:
 - Corrección auditada de consumos: retira de la cuenta y repone siempre el stock; las mermas usan un flujo separado.
 - El tiempo programado se congela al agotarse y la mesa continúa ocupada hasta saldar la cuenta.
 - Cálculo de tiempo exacto en segundos y redondeo monetario `half-up` al centavo.
-- Monto manual de tiempo para ADMIN/CAJERO con cálculo original, diferencia, motivo y responsable auditados.
+- Total final editable para ADMIN/CAJERO: muestra tiempo más consumos, cobra exactamente el valor ingresado y audita el ajuste aplicado al tiempo con motivo y responsable.
 - Historiales paginados de sesiones, cobros, consumos, inventario, caja y auditoría para ADMIN/CAJERO; Caja muestra ingresos, egresos, retiros, resultado neto y detalle de cada cierre.
 - Contrato de historial móvil aislado: CLIENTE solo consulta sesiones y cobros vinculados a su propio usuario.
 - Base móvil Expo/React Native para Android con “Mi mesa”, cronómetro, jugadores, pre-factura, historial, perfil y confirmación visible de pagos por Socket.io.

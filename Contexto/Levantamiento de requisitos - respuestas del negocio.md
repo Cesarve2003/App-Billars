@@ -496,7 +496,7 @@ El alcance completo incluye local-first, sincronización cloud, POS offline, inv
 |---|---|
 | Precisión | Segundos facturables exactos |
 | Redondeo monetario | Centavo más cercano, mitad hacia arriba |
-| Importe final de tiempo | ADMIN y CAJERO pueden ingresar un monto manual con motivo obligatorio cuando difiera |
+| Total final a cobrar | ADMIN y CAJERO ven por defecto tiempo más consumos y pueden ingresar el total exacto a cobrar, con motivo obligatorio cuando difiera |
 | Cobro mínimo | No existe |
 | Apertura errónea | ADMIN y CAJERO pueden cancelar con motivo/auditoría |
 | Pausa | Intervalo no facturable; ADMIN o CAJERO inicia/finaliza |
@@ -507,7 +507,7 @@ El alcance completo incluye local-first, sincronización cloud, POS offline, inv
 
 Los cálculos usarán enteros/unidades decimales seguras, nunca `float` binario para persistencia financiera. Pausas y segmentos se conservan para reconstruir el total.
 
-El monto manual no sustituye ni altera el cálculo técnico: se conservan los segundos reales, el importe calculado original, el importe aplicado, su diferencia, motivo, responsable y fecha. Solo puede ajustarse después de detener la sesión en estado `POR_COBRAR` y nunca por debajo de un importe de tiempo ya pagado.
+El total manual no sustituye ni altera el cálculo técnico: se conservan los segundos reales, el importe calculado original, el importe aplicado al tiempo, su diferencia, motivo, responsable y fecha. El valor ingresado representa toda la cuenta pendiente; los consumos se incluyen una sola vez y el sistema deriva internamente la porción de tiempo. Solo puede ajustarse después de detener la sesión en estado `POR_COBRAR` y nunca por debajo de los consumos pendientes ni del importe de tiempo ya pagado.
 
 ## Bloque 26 — Casos límite de cobro
 

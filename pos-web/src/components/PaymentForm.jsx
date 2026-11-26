@@ -17,7 +17,7 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState(null);
   const [idempotencyKey, setIdempotencyKey] = useState(null);
-  const [timeChargeValue, setTimeChargeValue] = useState('');
+  const [finalTotalValue, setFinalTotalValue] = useState('');
   const [timeAdjustmentReason, setTimeAdjustmentReason] = useState('');
   const [adjustingTime, setAdjustingTime] = useState(false);
   const [adjustmentError, setAdjustmentError] = useState(null);
@@ -43,8 +43,7 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
     setVerified(false);
     setError(null);
     setIdempotencyKey(null);
-    setTimeChargeValue(((account.tiempo_cobrado_centavos ?? account.tiempo_saldo_centavos
-      + account.tiempo_pagado_centavos) / 100).toFixed(2));
+    setFinalTotalValue((account.saldo_centavos / 100).toFixed(2));
     setTimeAdjustmentReason('');
     setAdjustmentError(null);
   }, [account.sesion_id, account.version]);
@@ -52,12 +51,21 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
   const currentTimeCharge = account.tiempo_cobrado_centavos
     ?? account.tiempo_saldo_centavos + account.tiempo_pagado_centavos;
   const calculatedTimeCharge = account.tiempo_calculado_centavos ?? currentTimeCharge;
-  const requestedTimeCharge = timeChargeValue.trim() === ''
-    ? null : Math.round(Number(timeChargeValue) * 100);
-  const validRequestedTime = Number.isSafeInteger(requestedTimeCharge)
-    && requestedTimeCharge >= 0 && requestedTimeCharge <= 1000000000;
-  const adjustmentChanged = validRequestedTime && requestedTimeCharge !== currentTimeCharge;
-  const adjustmentNeedsReason = validRequestedTime && requestedTimeCharge !== calculatedTimeCharge;
+  const pendingProducts = account.consumos.reduce((sum, item) => sum + item.saldo_centavos, 0);
+  const calculatedPendingTotal = Math.max(0, calculatedTimeCharge - account.tiempo_pagado_centavos)
+    + pendingProducts;
+  const requestedPendingTotal = finalTotalValue.trim() === ''
+    ? null : Math.round(Number(finalTotalValue) * 100);
+  const requestedTimeCharge = requestedPendingTotal === null ? null
+    : requestedPendingTotal - pendingProducts + account.tiempo_pagado_centavos;
+  const validRequestedTotal = Number.isSafeInteger(requestedPendingTotal)
+    && requestedPendingTotal >= pendingProducts && requestedPendingTotal <= 1000000000
+    && Number.isSafeInteger(requestedTimeCharge) && requestedTimeCharge >= account.tiempo_pagado_centavos
+    && requestedTimeCharge <= 1000000000;
+  const adjustmentChanged = validRequestedTotal && requestedPendingTotal !== account.saldo_centavos;
+  const adjustmentNeedsReason = validRequestedTotal && requestedTimeCharge !== calculatedTimeCharge;
+  const hasPendingAdjustment = account.estado_sesion === 'POR_COBRAR'
+    && (!validRequestedTotal || requestedPendingTotal !== account.saldo_centavos);
 
   const amount = useMemo(
     () => calculateSelectedAmount(account, mode, items, timeCents),
@@ -66,7 +74,7 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
   const hasPartialSelection = timeCents > 0 || Object.values(items).some(Boolean);
   const canSubmit = Boolean(receipt && receiptNumber.trim().length >= 3 && verified
     && amount > 0 && (mode === 'TOTAL' || hasPartialSelection)
-    && !submitting && !adjustmentChanged);
+    && !submitting && !hasPendingAdjustment);
 
   function changed(action) {
     setIdempotencyKey(null);
@@ -116,7 +124,8 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
   }
 
   async function handleTimeAdjustment() {
-    if (!adjustmentChanged || (adjustmentNeedsReason && timeAdjustmentReason.trim().length < 3)) return;
+    if (!adjustmentChanged || !validRequestedTotal || requestedTimeCharge === null
+      || (adjustmentNeedsReason && timeAdjustmentReason.trim().length < 3)) return;
     setAdjustingTime(true);
     setAdjustmentError(null);
     setAdjustmentMessage('');
@@ -127,7 +136,7 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
         ...(adjustmentNeedsReason ? { motivo: timeAdjustmentReason.trim() } : {}),
       });
       setAdjustmentMessage(adjustmentNeedsReason
-        ? 'Monto de tiempo actualizado y auditado.' : 'Monto de tiempo restaurado al cálculo original.');
+        ? 'Total final actualizado y auditado.' : 'Total restaurado al cálculo real de la cuenta.');
       onAccountUpdated?.(updated);
     } catch (requestError) {
       setAdjustmentError(requestError instanceof ApiError
@@ -146,17 +155,23 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
       {account.estado_sesion === 'POR_COBRAR' && (
         <section className="time-adjustment" aria-labelledby="time-adjustment-title">
           <div>
-            <h3 id="time-adjustment-title">Monto de tiempo a cobrar</h3>
-            <small>Tiempo real: {formatMoney(calculatedTimeCharge)} calculados. El reloj y sus segundos no se modificarán.</small>
+            <h3 id="time-adjustment-title">Valor total a cobrar</h3>
+            <small>Total real: {formatMoney(calculatedPendingTotal)} entre tiempo y consumos pendientes. El reloj y sus segundos no se modificarán.</small>
           </div>
           <div className="field-row">
-            <label htmlFor="time-charge">Valor final</label>
-            <input id="time-charge" type="number" inputMode="decimal" min="0" max="10000000" step="0.01"
-              value={timeChargeValue} onChange={(event) => {
-                setTimeChargeValue(event.target.value); setAdjustmentError(null); setAdjustmentMessage('');
+            <label htmlFor="final-total">Total final</label>
+            <input id="final-total" type="number" inputMode="decimal" min={pendingProducts / 100} max="10000000" step="0.01"
+              value={finalTotalValue} onChange={(event) => {
+                setFinalTotalValue(event.target.value); setAdjustmentError(null); setAdjustmentMessage('');
               }} />
-            <span>Calculado: {formatMoney(calculatedTimeCharge)}</span>
+            <span>Real: {formatMoney(calculatedPendingTotal)}</span>
           </div>
+          {requestedPendingTotal !== null && requestedPendingTotal < pendingProducts
+            && <small className="adjustment-validation">El total no puede ser menor que los consumos pendientes ({formatMoney(pendingProducts)}).</small>}
+          {validRequestedTotal && <div className="adjustment-breakdown">
+            <span>Tiempo incluido: <strong>{formatMoney(requestedPendingTotal - pendingProducts)}</strong></span>
+            <span>Consumos incluidos: <strong>{formatMoney(pendingProducts)}</strong></span>
+          </div>}
           {adjustmentNeedsReason && (
             <label className="field" htmlFor="time-adjustment-reason">
               Motivo obligatorio
@@ -165,11 +180,11 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
             </label>
           )}
           <button className="secondary-button" type="button" onClick={handleTimeAdjustment}
-            disabled={!adjustmentChanged || !validRequestedTime
+            disabled={!adjustmentChanged || !validRequestedTotal
               || (adjustmentNeedsReason && timeAdjustmentReason.trim().length < 3) || adjustingTime}>
-            {adjustingTime ? 'Guardando ajuste…' : 'Guardar monto de tiempo'}
+            {adjustingTime ? 'Guardando ajuste…' : 'Guardar total a cobrar'}
           </button>
-          {adjustmentChanged && <small className="pending-adjustment">Guarde este monto antes de registrar el cobro.</small>}
+          {hasPendingAdjustment && <small className="pending-adjustment">Guarde este total antes de registrar el cobro.</small>}
           {adjustmentMessage && <div className="alert alert-success" role="status">{adjustmentMessage}</div>}
           {adjustmentError && <div className="alert alert-error" role="alert">{adjustmentError.message}</div>}
         </section>

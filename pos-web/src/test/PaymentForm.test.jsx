@@ -49,17 +49,50 @@ describe('PaymentForm', () => {
     render(<PaymentForm account={{ ...account, estado_sesion: 'POR_COBRAR' }} token="jwt"
       sessionId={account.sesion_id} onPaid={vi.fn()} onAccountUpdated={onAccountUpdated} />);
 
-    const amount = screen.getByLabelText('Valor final');
+    const amount = screen.getByLabelText('Total final');
+    expect(amount).toHaveValue(10);
     await user.clear(amount);
-    await user.type(amount, '5.00');
+    await user.type(amount, '9.00');
     await user.type(screen.getByLabelText('Motivo obligatorio'), 'Se cobran cincuenta minutos');
-    await user.click(screen.getByRole('button', { name: 'Guardar monto de tiempo' }));
+    await user.click(screen.getByRole('button', { name: 'Guardar total a cobrar' }));
 
     expect(onAccountUpdated).toHaveBeenCalledWith(adjustedAccount);
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body).toEqual({
       version_cuenta: 3, monto_tiempo_centavos: 500,
       motivo: 'Se cobran cincuenta minutos',
+    });
+  });
+
+  it('interpreta el valor editado como total final sin volver a sumar productos', async () => {
+    const user = userEvent.setup();
+    const stoppedAccount = {
+      ...account, estado_sesion: 'POR_COBRAR', tiempo_calculado_centavos: 3,
+      tiempo_cobrado_centavos: 3, tiempo_pagado_centavos: 0, tiempo_saldo_centavos: 3,
+      saldo_centavos: 53,
+      consumos: [{ ...account.consumos[0], cantidad: 1, cantidad_pagada: 0, pendiente: 1,
+        precio_unitario_centavos: 50, saldo_centavos: 50 }],
+    };
+    const fetchMock = vi.fn(async (_url, options) => ({
+      ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({ cuenta: { ...stoppedAccount, version: 4, tiempo_cobrado_centavos: 105,
+        tiempo_saldo_centavos: 105, tiempo_ajuste_centavos: 102, saldo_centavos: 155 } }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<PaymentForm account={stoppedAccount} token="jwt" sessionId={account.sesion_id}
+      onPaid={vi.fn()} onAccountUpdated={vi.fn()} />);
+
+    const total = screen.getByLabelText('Total final');
+    expect(total).toHaveValue(0.53);
+    await user.clear(total);
+    await user.type(total, '1.55');
+    expect(screen.getByText(/Tiempo incluido:/).closest('span')).toHaveTextContent(/1,05/);
+    expect(screen.getByText(/Consumos incluidos:/).closest('span')).toHaveTextContent(/0,50/);
+    await user.type(screen.getByLabelText('Motivo obligatorio'), 'Valor acordado con el cliente');
+    await user.click(screen.getByRole('button', { name: 'Guardar total a cobrar' }));
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      version_cuenta: 3, monto_tiempo_centavos: 105, motivo: 'Valor acordado con el cliente',
     });
   });
 

@@ -26,7 +26,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 18. Comandas de bebidas desde cada mesa, con cierre automático del formulario tras confirmar.
 19. Corrección auditada de consumos con motivo y reposición automática de inventario.
 20. Movimiento compensatorio Kardex por cada bebida retirada de la cuenta; la merma queda como flujo separado pendiente.
-21. Ajuste manual del importe de tiempo para ADMIN y CAJERO, conservando segundos, cálculo original, diferencia, motivo, responsable y auditoría.
+21. Total final editable para ADMIN y CAJERO; incluye tiempo y consumos sin sumarlos nuevamente, y conserva segundos, cálculo original, diferencia, motivo, responsable y auditoría.
 22. Pantalla de historiales para ADMIN/CAJERO: sesiones, cobros, consumos, inventario, caja y auditoría, con fechas y paginación.
 23. Endpoint personal para CLIENTE, limitado en servidor a sesiones y cobros vinculados a su propio usuario.
 24. Transferencia inmediata con número de comprobante obligatorio/único, fotografía obligatoria y evento `pago:exitoso` dirigido a clientes vinculados.
@@ -49,6 +49,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 41. Cierre de caja detallado con ingresos por tiempo/productos, egresos, retiros, resultado neto, arqueo, productos vendidos y consulta desde Historial.
 42. Contrato completo de cuenta después de ajustes, consumos y pagos parciales; el POS conserva jugadores y evita pantallas negras ante respuestas antiguas incompletas.
 43. Diálogo móvil global “Pago exitoso” con monto y comprobante, mostrado al cliente vinculado cuando el POS valida la transferencia.
+44. Corrección del ajuste de cobro: el campo muestra el saldo total real y el valor editado se convierte en el total final exacto, descontando internamente los consumos antes de ajustar el tiempo.
 
 ## Persistencia local
 
@@ -65,7 +66,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 ## Validación ejecutada
 
 - Backend: 20 pruebas integradas aprobadas, incluido el reporte de caja con ingresos, egresos, retiros y aislamiento por establecimiento.
-- Frontend: 32 pruebas aprobadas en 11 archivos.
+- Frontend: 33 pruebas aprobadas en 11 archivos.
 - Móvil: 4 pruebas de dominio/eventos, TypeScript estricto, lint y Expo Doctor 20/20 aprobados.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.
