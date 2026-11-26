@@ -28,12 +28,20 @@ export function accountSnapshot(session, consumptions, now = new Date()) {
   const timePaid = Number(session.tiempo_pagado_centavos);
   assert(Number.isSafeInteger(timePaid) && timePaid >= 0 && timePaid <= timeTotal,
     409, 'TIEMPO_PAGADO_INVALIDO', 'El tiempo pagado supera el tiempo facturable.');
-  const items = consumptions.map((row) => ({
-    id: row.id, producto_id: row.producto_id, nombre: row.nombre_producto, cantidad: row.cantidad,
-    cantidad_pagada: row.cantidad_pagada, pendiente: row.cantidad - row.cantidad_pagada,
-    precio_unitario_centavos: row.precio_unitario_centavos,
-    saldo_centavos: (row.cantidad - row.cantidad_pagada) * row.precio_unitario_centavos,
-  }));
+  const items = consumptions.map((row) => {
+    const productTotal = Number(row.cantidad) * Number(row.precio_unitario_centavos);
+    const paidAmount = Number(row.monto_pagado_centavos ?? (
+      Number(row.cantidad_pagada) * Number(row.precio_unitario_centavos)
+    ));
+    return {
+      id: row.id, producto_id: row.producto_id, nombre: row.nombre_producto, cantidad: Number(row.cantidad),
+      cantidad_pagada: Math.floor(paidAmount / Number(row.precio_unitario_centavos)),
+      pendiente: Number(row.cantidad) - Math.floor(paidAmount / Number(row.precio_unitario_centavos)),
+      precio_unitario_centavos: Number(row.precio_unitario_centavos),
+      total_centavos: productTotal, pagado_centavos: paidAmount,
+      saldo_centavos: productTotal - paidAmount,
+    };
+  });
   const total = timeTotal + items.reduce((sum, row) => sum + row.cantidad * row.precio_unitario_centavos, 0);
   const balance = timeTotal - timePaid + items.reduce((sum, row) => sum + row.saldo_centavos, 0);
   const currentElapsed = currentSegment?.segundos_transcurridos ?? 0;
@@ -69,11 +77,47 @@ export function accountSnapshot(session, consumptions, now = new Date()) {
 }
 
 export async function accountSnapshotWithPlayers(client, session, consumptions, tenantId, now = new Date()) {
-  const { rows: players } = await client.query(
-    'SELECT id, alias FROM sesion_jugadores WHERE sesion_id=$1 AND establecimiento_id=$2 ORDER BY alias',
-    [session.id, tenantId],
-  );
-  return { ...accountSnapshot(session, consumptions, now), jugadores: players };
+  const [{ rows: players }, payments] = await Promise.all([
+    client.query('SELECT id, alias FROM sesion_jugadores WHERE sesion_id=$1 AND establecimiento_id=$2 ORDER BY alias',
+      [session.id, tenantId]),
+    readSessionPayments(client, session.id, tenantId),
+  ]);
+  return { ...accountSnapshot(session, consumptions, now), jugadores: players, pagos: payments };
+}
+
+export async function readSessionPayments(client, sessionId, tenantId) {
+  const { rows } = await client.query(`SELECT p.id,p.metodo,p.monto_centavos,p.validado_en,
+      a.id AS asignacion_id,a.jugador_id,a.jugador_alias,a.monto_centavos AS asignacion_monto_centavos,
+      pm.id AS metodo_id,pm.metodo AS metodo_detalle,pm.monto_centavos AS metodo_monto_centavos,
+      pm.numero_comprobante,pm.comprobante_img_url
+    FROM transacciones_pago p
+    JOIN pagos_asignaciones a ON a.pago_id=p.id
+    JOIN pagos_metodos pm ON pm.asignacion_id=a.id
+    WHERE p.sesion_id=$1 AND p.establecimiento_id=$2 AND p.estado='VALIDADO'
+    ORDER BY p.validado_en,p.id,a.id,pm.metodo`, [sessionId, tenantId]);
+  const payments = new Map();
+  for (const row of rows) {
+    if (!payments.has(row.id)) payments.set(row.id, {
+      id: row.id, metodo: row.metodo, monto_centavos: Number(row.monto_centavos),
+      validado_en: new Date(row.validado_en).toISOString(), asignaciones: [],
+    });
+    const payment = payments.get(row.id);
+    let allocation = payment.asignaciones.find((entry) => entry.id === row.asignacion_id);
+    if (!allocation) {
+      allocation = {
+        id: row.asignacion_id, jugador_id: row.jugador_id, jugador: row.jugador_alias,
+        monto_centavos: Number(row.asignacion_monto_centavos), metodos: [],
+      };
+      payment.asignaciones.push(allocation);
+    }
+    allocation.metodos.push({
+      id: row.metodo_id, metodo: row.metodo_detalle,
+      monto_centavos: Number(row.metodo_monto_centavos),
+      numero_comprobante: row.numero_comprobante,
+      comprobante_img_url: row.comprobante_img_url,
+    });
+  }
+  return [...payments.values()];
 }
 
 export async function adjustTimeCharge(pool, { actor, sessionId, input }, clock = () => new Date()) {

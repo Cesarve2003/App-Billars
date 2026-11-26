@@ -23,17 +23,19 @@ Implementado y probado actualmente:
 - Cancelación auditada de aperturas erróneas por ADMIN/CAJERO, únicamente sin consumos ni pagos.
 - Turnos de caja obligatorios por usuario, con fondo inicial, retiros/egresos, arqueo y cierre detallado.
 - Todo nuevo pago queda vinculado al turno abierto del personal que lo registra.
+- Cobros en `EFECTIVO`, `TRANSFERENCIA` o combinación de ambos, con desglose por integrante y evidencia bancaria independiente por transferencia.
+- División equitativa de la cuenta entre jugadores desde el POS, conservando el centavo sobrante de forma determinista.
 - Comandas desde la tarjeta de mesa con descuento atómico de stock y salida Kardex.
 - Corrección auditada de consumos: retira de la cuenta y repone siempre el stock; las mermas usan un flujo separado.
 - El tiempo programado se congela al agotarse y la mesa continúa ocupada hasta saldar la cuenta.
 - Cálculo de tiempo exacto en segundos y redondeo monetario `half-up` al centavo.
 - Total final editable para ADMIN/CAJERO: muestra tiempo más consumos, cobra exactamente el valor ingresado y audita el ajuste aplicado al tiempo con motivo y responsable.
 - Historiales paginados de sesiones, cobros, consumos, inventario, caja y auditoría para ADMIN/CAJERO; Caja muestra ingresos, egresos, retiros, resultado neto y detalle de cada cierre.
-- Contrato de historial móvil aislado: CLIENTE solo consulta sesiones y cobros vinculados a su propio usuario.
+- Contrato de historial móvil aislado: CLIENTE consulta sesiones, productos y cobros vinculados a su propio usuario, con factura detallada por jugador y método.
 - Base móvil Expo/React Native para Android con “Mi mesa”, cronómetro, jugadores, pre-factura, historial, perfil y confirmación visible de pagos por Socket.io.
 - Endpoint `GET /api/mi-mesa` aislado por `usuario_id`; una cuenta CLIENTE nunca puede consultar la mesa de otro usuario.
 - Autenticación móvil Firebase con correo verificado, recuperación y sesión backend rotatoria almacenada en SecureStore.
-- Split Bill del tiempo por monto monetario libre.
+- Split Bill monetario por integrante, con importes libres o reparto equitativo.
 - Catálogo/consumo/Kardex y corte de cobro anterior como base evolutiva.
 - Tema visual Dark Luxury y contrato reemplazable `pos-web/public/logo.png`.
 - Pantallas React de mesas, configuración, catálogo/Kardex y corte inicial de cobros conectadas a la API.
@@ -50,9 +52,10 @@ Implementado y probado actualmente:
 
 1. El consumo descuenta inventario y crea Kardex cuando se agrega a la mesa.
 2. El pago no descuenta inventario nuevamente.
-3. Un pago parcial cubre productos o tiempo seleccionados, pero mantiene la sesión y mesa activas.
-4. La mesa solo se libera al cerrar la sesión y quedar el 100 % de la cuenta saldada.
-5. La transferencia se valida inmediatamente por ADMIN/CAJERO después de comprobarla en la banca; exige número único y fotografía del comprobante, y notifica “Pago exitoso” al cliente después del `COMMIT`.
+3. Un pago parcial se distribuye automáticamente entre tiempo y productos pendientes, y puede asignarse a uno o varios integrantes.
+4. Una sesión activa nunca se libera solo porque su saldo momentáneo llegue a cero; una sesión detenida en `POR_COBRAR` se finaliza automáticamente cuando el último pago cubre el saldo.
+5. La mesa permanece ocupada mientras exista deuda.
+6. Cada porción transferida se valida inmediatamente por ADMIN/CAJERO, exige número único y fotografía, y notifica “Pago exitoso” al cliente después del `COMMIT`.
 
 ## Desarrollo local
 

@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { account } from './fixtures.js';
-import { buildPayment, calculateSelectedAmount, formatMoney, newIdempotencyKey, timeCost } from '../payment.js';
+import {
+  buildCheckoutPayment, buildPayment, calculateSelectedAmount, formatMoney, newIdempotencyKey,
+  splitEqually, timeCost,
+} from '../payment.js';
 
 describe('utilidades de cobro', () => {
   it('replica segundos exactos y redondeo half-up del backend', () => {
@@ -36,5 +39,27 @@ describe('utilidades de cobro', () => {
     vi.stubGlobal('crypto', { randomUUID: () => 'key-uuid' });
     expect(newIdempotencyKey()).toBe('key-uuid');
     vi.unstubAllGlobals();
+  });
+
+  it('reparte centavos y construye un cobro mixto por jugador', () => {
+    expect(splitEqually(1000, [{ id: 'ana' }, { id: 'luis' }, { id: 'maria' }])).toEqual({
+      ana: 334, luis: 333, maria: 333,
+    });
+    const receipt = new File(['img'], 'receipt.jpg', { type: 'image/jpeg' });
+    const result = buildCheckoutPayment(account, 'PARCIAL', [{
+      jugador_id: account.jugadores[0].id, efectivo: '2.00', transferencia: '3.00',
+      numero_comprobante: ' trf-mixto-1 ', comprobante: receipt, verificado: true,
+    }]);
+    expect(result.payment).toEqual({
+      modo: 'PARCIAL', version_cuenta: 3, monto_esperado_centavos: 500,
+      asignaciones: [{
+        jugador_id: account.jugadores[0].id, efectivo_centavos: 200,
+        transferencia: {
+          monto_centavos: 300, numero_comprobante: 'TRF-MIXTO-1',
+          verificado_visualmente: true, comprobante_indice: 0,
+        },
+      }],
+    });
+    expect(result.receipts).toEqual([receipt]);
   });
 });

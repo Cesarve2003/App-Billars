@@ -34,16 +34,17 @@ export default function CashShiftReport({ report, onClose }) {
     <div className="cash-report-grid">
       <div><h3>Cobros del turno ({summary.cobros})</h3>
         {report.cobros.length ? <div className="history-table-wrap"><table className="history-table"><thead><tr>
-          <th>Hora</th><th>Mesa</th><th>Comprobante</th><th>Tiempo</th><th>Productos</th><th>Total</th>
+          <th>Hora</th><th>Mesa</th><th>Métodos / comprobantes</th><th>Efectivo</th><th>Transferencia</th><th>Tiempo</th><th>Productos</th><th>Total</th>
         </tr></thead><tbody>{report.cobros.map((payment) => <tr key={payment.id}>
           <td>{formatDate(payment.validado_en)}</td><td>Mesa {payment.numero_mesa}</td>
-          <td>{payment.numero_comprobante || payment.metodo}</td><td>{formatMoney(payment.tiempo_centavos)}</td>
+          <td>{payment.comprobantes || payment.metodo}</td><td>{formatMoney(payment.efectivo_centavos)}</td>
+          <td>{formatMoney(payment.transferencia_centavos)}</td><td>{formatMoney(payment.tiempo_centavos)}</td>
           <td>{formatMoney(payment.productos_centavos)}</td><td><strong>{formatMoney(payment.monto_centavos)}</strong></td>
         </tr>)}</tbody></table></div> : <p className="muted">No se registraron cobros.</p>}
       </div>
 
       {report.productos.length > 0 && <div><h3>Productos vendidos</h3><ul className="cash-detail-list">
-        {report.productos.map((product) => <li key={product.producto}><span>{product.producto} · {product.cantidad} unidades</span><strong>{formatMoney(product.monto_centavos)}</strong></li>)}
+        {report.productos.map((product) => <li key={product.producto}><span>{product.producto}{product.cantidad > 0 ? ` · ${product.cantidad} unidades` : ''}</span><strong>{formatMoney(product.monto_centavos)}</strong></li>)}
       </ul></div>}
 
       <div><h3>Egresos y retiros</h3>{report.movimientos.length ? <ul className="cash-detail-list">

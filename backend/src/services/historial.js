@@ -10,7 +10,15 @@ const STAFF_QUERIES = {
         WHERE p.sesion_id=s.id AND p.estado='VALIDADO') AS total_pagado_centavos
     FROM sesiones_juego s JOIN mesas m ON m.id=s.mesa_id AND m.establecimiento_id=s.establecimiento_id`,
   cobros: `SELECT p.id,p.sesion_id,p.numero_comprobante,p.metodo,p.estado,p.monto_centavos,p.comprobante_img_url,
-      p.validado_en,m.numero AS numero_mesa,u.nombre AS cajero,j.alias AS jugador,
+       p.validado_en,m.numero AS numero_mesa,u.nombre AS cajero,j.alias AS jugador,
+       COALESCE((SELECT sum(pm.monto_centavos) FROM pagos_metodos pm
+         WHERE pm.pago_id=p.id AND pm.metodo='EFECTIVO'),0) AS efectivo_centavos,
+       COALESCE((SELECT sum(pm.monto_centavos) FROM pagos_metodos pm
+         WHERE pm.pago_id=p.id AND pm.metodo='TRANSFERENCIA'),0) AS transferencia_centavos,
+       (SELECT string_agg(DISTINCT a.jugador_alias,', ' ORDER BY a.jugador_alias)
+         FROM pagos_asignaciones a WHERE a.pago_id=p.id) AS jugadores_pago,
+       (SELECT string_agg(pm.numero_comprobante,', ' ORDER BY pm.numero_comprobante)
+         FROM pagos_metodos pm WHERE pm.pago_id=p.id AND pm.metodo='TRANSFERENCIA') AS comprobantes,
       (SELECT COALESCE(sum(d.monto_centavos),0) FROM pagos_detalle d
         WHERE d.pago_id=p.id AND d.tipo='TIEMPO') AS tiempo_centavos,
       (SELECT COALESCE(sum(d.monto_centavos),0) FROM pagos_detalle d
@@ -72,25 +80,42 @@ const TENANT_COLUMNS = {
 
 const PERSONAL_QUERIES = {
   sesiones: `SELECT s.id,s.estado,s.modalidad,s.hora_inicio,s.hora_fin_facturable,s.hora_cierre,
-      s.tiempo_pagado_centavos,s.tiempo_calculado_ajuste_centavos,s.tiempo_aplicado_centavos,
-      s.tiempo_ajuste_diferencia_centavos,m.numero AS numero_mesa,j.alias
-    FROM sesion_jugadores j
+       s.tiempo_pagado_centavos,s.tiempo_calculado_ajuste_centavos,s.tiempo_aplicado_centavos,
+       s.tiempo_ajuste_diferencia_centavos,s.tiempo_ajuste_motivo,m.numero AS numero_mesa,j.alias,
+       (SELECT string_agg(sj.alias,', ' ORDER BY sj.entrada_en,sj.id) FROM sesion_jugadores sj
+         WHERE sj.sesion_id=s.id) AS jugadores,
+       (SELECT COALESCE(sum(dc.cantidad*dc.precio_unitario_centavos),0) FROM detalle_consumos dc
+         WHERE dc.sesion_id=s.id AND NOT EXISTS (SELECT 1 FROM consumo_anulaciones ca
+           WHERE ca.consumo_id=dc.id)) AS productos_centavos,
+       (SELECT COALESCE(sum(tp.monto_centavos),0) FROM transacciones_pago tp
+         WHERE tp.sesion_id=s.id AND tp.estado='VALIDADO') AS total_pagado_centavos
+     FROM sesion_jugadores j
     JOIN sesiones_juego s ON s.id=j.sesion_id AND s.establecimiento_id=j.establecimiento_id
     JOIN mesas m ON m.id=s.mesa_id AND m.establecimiento_id=s.establecimiento_id`,
-  cobros: `SELECT p.id,p.sesion_id,p.numero_comprobante,p.metodo,p.estado,p.monto_centavos,p.validado_en,
-      m.numero AS numero_mesa,j.alias,
-      (SELECT COALESCE(sum(d.monto_centavos),0) FROM pagos_detalle d
-        WHERE d.pago_id=p.id AND d.tipo='TIEMPO') AS tiempo_centavos,
+  cobros: `SELECT p.id,p.sesion_id,p.metodo,p.estado,p.monto_centavos,p.validado_en,
+       m.numero AS numero_mesa,owner.alias,a.id AS asignacion_id,a.jugador_id,a.jugador_alias,
+       a.monto_centavos AS asignacion_monto_centavos,pm.id AS metodo_id,
+       pm.metodo AS metodo_detalle,pm.monto_centavos AS metodo_monto_centavos,
+       pm.numero_comprobante,
+       (SELECT COALESCE(sum(d.monto_centavos),0) FROM pagos_detalle d
+         WHERE d.pago_id=p.id AND d.tipo='TIEMPO') AS tiempo_centavos,
       (SELECT COALESCE(sum(d.monto_centavos),0) FROM pagos_detalle d
         WHERE d.pago_id=p.id AND d.tipo='PRODUCTO') AS productos_centavos
     FROM transacciones_pago p
-    JOIN sesion_jugadores j ON j.id=p.jugador_id AND j.sesion_id=p.sesion_id
-      AND j.establecimiento_id=p.establecimiento_id
-    JOIN sesiones_juego s ON s.id=p.sesion_id AND s.establecimiento_id=p.establecimiento_id
-    JOIN mesas m ON m.id=s.mesa_id AND m.establecimiento_id=s.establecimiento_id`,
+     JOIN sesion_jugadores owner ON owner.sesion_id=p.sesion_id
+       AND owner.establecimiento_id=p.establecimiento_id
+     JOIN pagos_asignaciones a ON a.pago_id=p.id
+     JOIN pagos_metodos pm ON pm.asignacion_id=a.id
+     JOIN sesiones_juego s ON s.id=p.sesion_id AND s.establecimiento_id=p.establecimiento_id
+     JOIN mesas m ON m.id=s.mesa_id AND m.establecimiento_id=s.establecimiento_id`,
+  consumos: `SELECT d.id,d.sesion_id,d.nombre_producto,d.cantidad,d.precio_unitario_centavos,
+       d.monto_pagado_centavos,d.creado_en
+     FROM sesion_jugadores owner
+     JOIN detalle_consumos d ON d.sesion_id=owner.sesion_id AND d.establecimiento_id=owner.establecimiento_id
+     JOIN sesiones_juego s ON s.id=d.sesion_id AND s.establecimiento_id=d.establecimiento_id`,
 };
 
-const PERSONAL_DATE_COLUMNS = { sesiones: 's.hora_inicio', cobros: 'p.validado_en' };
+const PERSONAL_DATE_COLUMNS = { sesiones: 's.hora_inicio', cobros: 'p.validado_en', consumos: 'd.creado_en' };
 
 export async function listStaffHistory(pool, actor, type, query) {
   return paginatedQuery(pool, {
@@ -103,7 +128,7 @@ export async function listPersonalHistory(pool, actor, type, query) {
   return paginatedQuery(pool, {
     sql: PERSONAL_QUERIES[type], tenantColumn: 's.establecimiento_id',
     dateColumn: PERSONAL_DATE_COLUMNS[type], tenantId: actor.tenantId, userId: actor.userId,
-    ownership: 'j.usuario_id=$2', query,
+    ownership: `${type === 'sesiones' ? 'j' : 'owner'}.usuario_id=$2`, query,
   });
 }
 

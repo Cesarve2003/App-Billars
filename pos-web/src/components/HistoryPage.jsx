@@ -142,11 +142,13 @@ function columns(type, onReceipt, onCashReport) {
     { label: 'Fecha', render: (row) => formatDate(row.validado_en) },
     { label: 'Mesa', render: (row) => `Mesa ${row.numero_mesa}` },
     { label: 'Monto', render: (row) => <strong>{formatMoney(row.monto_centavos)}</strong> },
-    { label: 'N.º comprobante', render: (row) => row.numero_comprobante || 'Registro anterior' },
+    { label: 'Métodos', render: (row) => `Efectivo ${formatMoney(row.efectivo_centavos)} · Transferencia ${formatMoney(row.transferencia_centavos)}` },
+    { label: 'N.º comprobante', render: (row) => row.comprobantes || row.numero_comprobante || 'Sin transferencia' },
     { label: 'Detalle', render: (row) => `Tiempo ${formatMoney(row.tiempo_centavos)} · Productos ${formatMoney(row.productos_centavos)}` },
     { label: 'Responsable', render: (row) => row.cajero },
-    { label: 'Jugador', render: (row) => row.jugador || 'Cuenta general' },
-    { label: 'Comprobante', render: (row) => <button className="compact-button" type="button" onClick={() => onReceipt(row.id)}>Ver</button> },
+    { label: 'Jugador', render: (row) => row.jugadores_pago || row.jugador || 'Cuenta general' },
+    { label: 'Comprobante', render: (row) => row.transferencia_centavos > 0
+      ? <button className="compact-button" type="button" onClick={() => onReceipt(row.id)}>Ver</button> : '—' },
   ];
   if (type === 'consumos') return [
     { label: 'Fecha', render: (row) => formatDate(row.creado_en) },

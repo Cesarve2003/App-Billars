@@ -23,6 +23,32 @@ export type Consumption = {
   pendiente: number;
   precio_unitario_centavos: number;
   saldo_centavos: number;
+  total_centavos: number;
+  pagado_centavos: number;
+};
+
+export type PaymentMethod = {
+  id: string;
+  metodo: 'EFECTIVO' | 'TRANSFERENCIA';
+  monto_centavos: number;
+  numero_comprobante: string | null;
+  comprobante_img_url: string | null;
+};
+
+export type PaymentAllocation = {
+  id: string;
+  jugador_id: string | null;
+  jugador: string;
+  monto_centavos: number;
+  metodos: PaymentMethod[];
+};
+
+export type AccountPayment = {
+  id: string;
+  metodo: 'EFECTIVO' | 'TRANSFERENCIA' | 'MIXTO';
+  monto_centavos: number;
+  validado_en: string;
+  asignaciones: PaymentAllocation[];
 };
 
 export type ClientAccount = {
@@ -47,6 +73,7 @@ export type ClientAccount = {
   total_centavos: number;
   saldo_centavos: number;
   consumos: Consumption[];
+  pagos: AccountPayment[];
 };
 
 export type SessionPlayer = {
@@ -72,4 +99,34 @@ export type HistorySession = {
   numero_mesa: number;
   alias: string;
   tiempo_pagado_centavos: number;
+  tiempo_aplicado_centavos: number | null;
+  tiempo_calculado_ajuste_centavos: number | null;
+  tiempo_ajuste_diferencia_centavos: number | null;
+  tiempo_ajuste_motivo: string | null;
+  productos_centavos: number;
+  total_pagado_centavos: number;
+  jugadores: string | null;
+};
+
+export type HistoryPaymentMethod = {
+  id: string;
+  sesion_id: string;
+  validado_en: string;
+  asignacion_id: string;
+  jugador_id: string | null;
+  jugador_alias: string;
+  asignacion_monto_centavos: number;
+  metodo_id: string;
+  metodo_detalle: 'EFECTIVO' | 'TRANSFERENCIA';
+  metodo_monto_centavos: number;
+  numero_comprobante: string | null;
+};
+
+export type HistoryConsumption = {
+  id: string;
+  sesion_id: string;
+  nombre_producto: string;
+  cantidad: number;
+  precio_unitario_centavos: number;
+  monto_pagado_centavos: number;
 };

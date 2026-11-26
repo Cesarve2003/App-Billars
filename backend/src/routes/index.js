@@ -55,7 +55,7 @@ export function createApiRouter(dependencies) {
   const clients = createClientController(dependencies);
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: dependencies.maxReceiptBytes, files: 1, fields: 2, fieldSize: 128 * 1024 },
+    limits: { fileSize: dependencies.maxReceiptBytes, files: 8, fields: 2, fieldSize: 128 * 1024 },
     fileFilter: (_req, file, callback) => {
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
         return callback(new AppError(415, 'TIPO_IMAGEN_INVALIDO', 'Use una imagen JPEG, PNG o WebP.'));
@@ -151,6 +151,9 @@ export function createApiRouter(dependencies) {
     validateParams(consumptionParamsSchema), validateBody(cancelConsumptionSchema), consumptions.cancel);
   router.post('/sesiones/:sessionId/pagos/transferencia', validateParams(sessionParamsSchema),
     upload.single('comprobante'), payments.transfer);
+  router.post('/sesiones/:sessionId/pagos', validateParams(sessionParamsSchema),
+    upload.array('comprobantes', 8), payments.checkout);
   router.get('/pagos/:paymentId/comprobante', validateParams(paymentParamsSchema), payments.receipt);
+  router.get('/pagos/metodos/:paymentId/comprobante', validateParams(paymentParamsSchema), payments.methodReceipt);
   return router;
 }

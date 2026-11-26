@@ -10,7 +10,7 @@ export const staffHistoryParamsSchema = z.object({
 }).strict();
 
 export const personalHistoryParamsSchema = z.object({
-  tipo: z.enum(['sesiones', 'cobros']),
+  tipo: z.enum(['sesiones', 'cobros', 'consumos']),
 }).strict();
 
 export const historyQuerySchema = z.object({

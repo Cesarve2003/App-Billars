@@ -45,3 +45,48 @@ export function buildPayment(account, mode, selectedItems, selectedTimeCents, pl
 export function newIdempotencyKey() {
   return crypto.randomUUID();
 }
+
+export function centsFromInput(value) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 100) : 0;
+}
+
+export function splitEqually(totalCents, players) {
+  if (!players.length) return {};
+  const base = Math.floor(totalCents / players.length);
+  const remainder = totalCents % players.length;
+  return Object.fromEntries(players.map((player, index) => [player.id, base + (index < remainder ? 1 : 0)]));
+}
+
+export function buildCheckoutPayment(account, mode, allocations) {
+  const receipts = [];
+  const assigned = allocations.flatMap((allocation) => {
+    const efectivo = centsFromInput(allocation.efectivo);
+    const transferencia = centsFromInput(allocation.transferencia);
+    if (!efectivo && !transferencia) return [];
+    const entry = {
+      ...(allocation.jugador_id ? { jugador_id: allocation.jugador_id } : {}),
+      efectivo_centavos: efectivo,
+    };
+    if (transferencia) {
+      const receiptIndex = receipts.length;
+      receipts.push(allocation.comprobante);
+      entry.transferencia = {
+        monto_centavos: transferencia,
+        numero_comprobante: allocation.numero_comprobante.trim().toUpperCase(),
+        verificado_visualmente: allocation.verificado,
+        comprobante_indice: receiptIndex,
+      };
+    }
+    return [entry];
+  });
+  const amount = assigned.reduce((total, allocation) => total + allocation.efectivo_centavos
+    + (allocation.transferencia?.monto_centavos ?? 0), 0);
+  return {
+    payment: {
+      modo: mode, version_cuenta: account.version,
+      monto_esperado_centavos: amount, asignaciones: assigned,
+    },
+    receipts,
+  };
+}

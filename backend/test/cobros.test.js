@@ -41,6 +41,7 @@ const migrationPaths = [
   '006_numero_comprobante_transferencia.sql',
   '007_autenticacion_personal.sql',
   '008_autenticacion_clientes_firebase.sql',
+  '009_pagos_mixtos_por_jugador.sql',
 ].map((name) =>
   join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'db', 'migrations', name));
 
@@ -638,6 +639,9 @@ test('el personal ve todo el historial y CLIENTE solo sus registros vinculados',
     .expect(({ body }) => assert.equal(body.sesion, null));
   await request(context.app).get('/api/mi-historial/cobros')
     .set('Authorization', `Bearer ${clientToken}`).expect(200);
+  const personalConsumptions = await request(context.app).get('/api/mi-historial/consumos')
+    .set('Authorization', `Bearer ${clientToken}`).expect(200);
+  assert.equal(personalConsumptions.body.registros[0].nombre_producto, 'Agua');
 });
 
 test('registra consumo, stock y Kardex en una sola transacción', async (t) => {
@@ -813,6 +817,8 @@ test('TOTAL fija hora, cubre pendientes, libera y protege el comprobante', async
     (id,sesion_id,establecimiento_id,usuario_id,alias)
     VALUES ('70000000-0000-4000-8000-000000000002',$1,$2,$3,'Cliente notificado')`,
   [ids.session, ids.tenant, ids.client]);
+  await request(context.app).post(`/api/sesiones/${ids.session}/detener`)
+    .set('Authorization', `Bearer ${token()}`).expect(200);
   const account = await getAccount(context.app);
   const payment = await transfer(context, {
     modo: 'TOTAL', version_cuenta: account.version,
@@ -837,6 +843,84 @@ test('TOTAL fija hora, cubre pendientes, libera y protege el comprobante', async
   const receipt = await request(context.app).get(url)
     .set('Authorization', `Bearer ${token()}`).expect(200).expect('Content-Type', 'image/jpeg');
   assert.ok(receipt.body.length > 0);
+});
+
+test('registra efectivo y pago mixto por integrantes, y cierra al saldar una sesión detenida', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await context.db.query(`INSERT INTO sesion_jugadores
+    (id,sesion_id,establecimiento_id,usuario_id,alias) VALUES
+    ('70000000-0000-4000-8000-000000000011',$1,$2,$3,'Ana'),
+    ('70000000-0000-4000-8000-000000000012',$1,$2,NULL,'Luis')`,
+  [ids.session, ids.tenant, ids.client]);
+  await addConsumption(context, 1).expect(201);
+  await request(context.app).post(`/api/sesiones/${ids.session}/detener`)
+    .set('Authorization', `Bearer ${token()}`).expect(200);
+  const account = await getAccount(context.app);
+  const anaAmount = Math.floor(account.saldo_centavos / 2);
+  const luisAmount = account.saldo_centavos - anaAmount;
+  const cashAna = Math.floor(anaAmount / 2);
+  const transferAna = anaAmount - cashAna;
+  const payment = {
+    modo: 'PARCIAL', version_cuenta: account.version,
+    monto_esperado_centavos: account.saldo_centavos,
+    asignaciones: [{
+      jugador_id: '70000000-0000-4000-8000-000000000011',
+      efectivo_centavos: cashAna,
+      transferencia: {
+        monto_centavos: transferAna, numero_comprobante: 'MIX-ANA-001',
+        verificado_visualmente: true, comprobante_indice: 0,
+      },
+    }, {
+      jugador_id: '70000000-0000-4000-8000-000000000012',
+      efectivo_centavos: luisAmount,
+    }],
+  };
+  const response = await request(context.app).post(`/api/sesiones/${ids.session}/pagos`)
+    .set('Authorization', `Bearer ${token()}`)
+    .set('Idempotency-Key', '60000000-0000-4000-8000-000000000021')
+    .field('pago', JSON.stringify(payment))
+    .attach('comprobantes', context.image, { filename: 'ana.png', contentType: 'image/png' })
+    .expect(201);
+  assert.equal(response.body.metodo, 'MIXTO');
+  assert.equal(response.body.asignaciones.length, 2);
+  assert.equal(response.body.cuenta.saldo_centavos, 0);
+  assert.equal(response.body.cuenta.estado_sesion, 'FINALIZADA');
+  assert.equal(response.body.cuenta.estado_mesa, 'DISPONIBLE');
+  assert.equal(response.body.cuenta.pagos[0].asignaciones.length, 2);
+  const methods = await context.db.query(`SELECT metodo,sum(monto_centavos)::int AS monto
+    FROM pagos_metodos GROUP BY metodo ORDER BY metodo`);
+  assert.deepEqual(methods.rows, [
+    { metodo: 'EFECTIVO', monto: cashAna + luisAmount },
+    { metodo: 'TRANSFERENCIA', monto: transferAna },
+  ]);
+  const shift = await request(context.app).get('/api/caja/turno-actual')
+    .set('Authorization', `Bearer ${token()}`).expect(200);
+  assert.equal(shift.body.turno.efectivo_esperado_actual_centavos, cashAna + luisAmount);
+  const history = await request(context.app).get('/api/historial/cobros')
+    .set('Authorization', `Bearer ${token()}`).expect(200);
+  assert.equal(history.body.registros[0].efectivo_centavos, cashAna + luisAmount);
+  assert.equal(history.body.registros[0].transferencia_centavos, transferAna);
+  const personal = await request(context.app).get('/api/mi-historial/cobros?limite=100')
+    .set('Authorization', `Bearer ${token(ids.client, ids.tenant, 'CLIENTE')}`).expect(200);
+  assert.equal(personal.body.registros.length, 3);
+});
+
+test('un parcial que cubre el saldo de una sesión activa no libera la mesa', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const account = await getAccount(context.app);
+  const payment = {
+    modo: 'PARCIAL', version_cuenta: account.version,
+    monto_esperado_centavos: account.saldo_centavos,
+    asignaciones: [{ efectivo_centavos: account.saldo_centavos }],
+  };
+  const response = await request(context.app).post(`/api/sesiones/${ids.session}/pagos`)
+    .set('Authorization', `Bearer ${token()}`)
+    .set('Idempotency-Key', '60000000-0000-4000-8000-000000000022')
+    .field('pago', JSON.stringify(payment)).expect(201);
+  assert.equal(response.body.cuenta.estado_sesion, 'ACTIVA');
+  assert.equal(response.body.cuenta.estado_mesa, 'OCUPADA');
 });
 
 test('rechaza evidencia falsa y despacha eventos persistidos', async (t) => {

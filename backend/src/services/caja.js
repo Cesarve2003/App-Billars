@@ -91,6 +91,12 @@ export async function readShiftReport(pool, tenantId, shiftId) {
   const [{ rows: payments }, { rows: movements }, { rows: products }] = await Promise.all([
     pool.query(`SELECT p.id,p.sesion_id,p.numero_comprobante,p.metodo,p.monto_centavos,p.validado_en,
         m.numero AS numero_mesa,
+        COALESCE((SELECT sum(pm.monto_centavos) FROM pagos_metodos pm
+          WHERE pm.pago_id=p.id AND pm.metodo='EFECTIVO'),0)::int AS efectivo_centavos,
+        COALESCE((SELECT sum(pm.monto_centavos) FROM pagos_metodos pm
+          WHERE pm.pago_id=p.id AND pm.metodo='TRANSFERENCIA'),0)::int AS transferencia_centavos,
+        (SELECT string_agg(pm.numero_comprobante,', ' ORDER BY pm.numero_comprobante)
+          FROM pagos_metodos pm WHERE pm.pago_id=p.id AND pm.metodo='TRANSFERENCIA') AS comprobantes,
         COALESCE((SELECT sum(d.monto_centavos) FROM pagos_detalle d
           WHERE d.pago_id=p.id AND d.tipo='TIEMPO'),0)::int AS tiempo_centavos,
         COALESCE((SELECT sum(d.monto_centavos) FROM pagos_detalle d
@@ -102,7 +108,7 @@ export async function readShiftReport(pool, tenantId, shiftId) {
       ORDER BY p.validado_en,p.id`, [shiftId, tenantId]),
     pool.query(`SELECT id,tipo,monto_centavos,motivo,creado_en FROM movimientos_caja
       WHERE turno_caja_id=$1 AND establecimiento_id=$2 ORDER BY creado_en,id`, [shiftId, tenantId]),
-    pool.query(`SELECT d.nombre_producto AS producto,sum(pd.cantidad)::int AS cantidad,
+    pool.query(`SELECT d.nombre_producto AS producto,COALESCE(sum(pd.cantidad),0)::int AS cantidad,
         sum(pd.monto_centavos)::int AS monto_centavos
       FROM pagos_detalle pd
       JOIN transacciones_pago p ON p.id=pd.pago_id AND p.sesion_id=pd.sesion_id
@@ -147,8 +153,9 @@ async function shiftSnapshot(pool, shift) {
 
 async function expectedCash(client, shift) {
   const { rows } = await client.query(`SELECT
-    COALESCE((SELECT SUM(monto_centavos) FROM transacciones_pago
-      WHERE turno_caja_id=$1 AND estado='VALIDADO' AND metodo='EFECTIVO'),0)::int AS ingresos,
+    COALESCE((SELECT SUM(pm.monto_centavos) FROM pagos_metodos pm
+      JOIN transacciones_pago p ON p.id=pm.pago_id
+      WHERE p.turno_caja_id=$1 AND p.estado='VALIDADO' AND pm.metodo='EFECTIVO'),0)::int AS ingresos,
     COALESCE((SELECT SUM(monto_centavos) FROM movimientos_caja
       WHERE turno_caja_id=$1 AND tipo IN ('EGRESO','RETIRO')),0)::int AS salidas`, [shift.id]);
   return Number(shift.fondo_inicial_centavos) + Number(rows[0].ingresos) - Number(rows[0].salidas);

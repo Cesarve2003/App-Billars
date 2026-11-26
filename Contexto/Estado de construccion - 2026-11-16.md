@@ -50,6 +50,10 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 42. Contrato completo de cuenta después de ajustes, consumos y pagos parciales; el POS conserva jugadores y evita pantallas negras ante respuestas antiguas incompletas.
 43. Diálogo móvil global “Pago exitoso” con monto y comprobante, mostrado al cliente vinculado cuando el POS valida la transferencia.
 44. Corrección del ajuste de cobro: el campo muestra el saldo total real y el valor editado se convierte en el total final exacto, descontando internamente los consumos antes de ajustar el tiempo.
+45. Cobros en efectivo, transferencia o combinación de ambos dentro de una misma operación, con cálculo correcto del efectivo esperado en caja.
+46. Pagos parciales organizados por integrante, con porciones separadas por método y botón para dividir el saldo equitativamente.
+47. Cierre automático de sesiones `POR_COBRAR` al completar el saldo mediante parciales; las sesiones activas nunca se liberan por saldo momentáneamente cero.
+48. Pre-factura e historial móvil detallados con tiempo, productos, jugadores, pagos, métodos y números de comprobante.
 
 ## Persistencia local
 
@@ -60,13 +64,15 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 - `005_ajuste_importe_tiempo.sql` agrega el importe aplicado y sus metadatos de auditoría sin modificar segmentos ni tiempos existentes.
 - `006_numero_comprobante_transferencia.sql` agrega la referencia bancaria y su unicidad por establecimiento, conservando pagos históricos anteriores.
 - `007_autenticacion_personal.sql` agrega credenciales con hash y sesiones refresh revocables sin alterar registros operativos.
+- `008_autenticacion_clientes_firebase.sql` agrega identidad Firebase, foto de perfil y refresh móvil rotatorio.
+- `009_pagos_mixtos_por_jugador.sql` conserva pagos históricos y agrega asignaciones por integrante, desglose efectivo/transferencia y pagos monetarios parciales de productos.
 - El bootstrap local crea solo `App Billars` y el ADMIN técnico. No crea mesas, productos, sesiones ni transacciones ficticias.
 - PostgreSQL local es la autoridad operativa prevista; la sincronización cloud se implementará posteriormente mediante outbox/inbox e idempotencia.
 
 ## Validación ejecutada
 
-- Backend: 20 pruebas integradas aprobadas, incluido el reporte de caja con ingresos, egresos, retiros y aislamiento por establecimiento.
-- Frontend: 33 pruebas aprobadas en 11 archivos.
+- Backend: 22 pruebas integradas aprobadas, incluidos pagos mixtos por integrante, liberación al saldar y protección de sesiones activas.
+- Frontend: 34 pruebas aprobadas en 11 archivos.
 - Móvil: 4 pruebas de dominio/eventos, TypeScript estricto, lint y Expo Doctor 20/20 aprobados.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.
@@ -76,6 +82,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 - Flujo real adicional: conversión de modalidad conservando 120 segundos previos y cancelación con saldo cero/mesa disponible.
 - Caja real: fondo de 1000 centavos, retiro de 200, esperado 800, contado 750 y diferencia -50; registros temporales eliminados después.
 - Comanda real: salida de 2 unidades redujo stock de 3 a 1; la corrección lo restauró a 3 y retiró el consumo de la cuenta. Datos temporales eliminados.
+- Mesa 2 reconciliada de forma auditada: saldo cero confirmado, sesión finalizada, mesa liberada y acción `SESION_SALDADA_RECONCILIADA` persistida sin modificar sus pagos históricos.
 
 ## Pendiente inmediato
 

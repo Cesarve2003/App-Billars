@@ -344,6 +344,31 @@ export function submitTransfer({ sessionId, token, idempotencyKey, payment, rece
   });
 }
 
+export function submitPayment({ sessionId, token, idempotencyKey, payment, receipts = [], onProgress }) {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('POST', `${apiConfig.baseUrl}/api/sesiones/${encodeURIComponent(sessionId)}/pagos`);
+    request.setRequestHeader('Authorization', `Bearer ${token}`);
+    request.setRequestHeader('Idempotency-Key', idempotencyKey);
+    request.responseType = 'json';
+    request.upload.addEventListener('progress', (event) => {
+      if (event.lengthComputable) onProgress?.(Math.round((event.loaded / event.total) * 100));
+    });
+    request.addEventListener('load', () => {
+      const body = request.response ?? tryParseJson(request.responseText);
+      if (request.status >= 200 && request.status < 300) resolve(body);
+      else reject(toApiError(request.status, body));
+    });
+    request.addEventListener('error', () => reject(new ApiError(0, 'RED_INDISPONIBLE',
+      'No se pudo conectar con el servidor. Puede reintentar de forma segura.')));
+    request.addEventListener('abort', () => reject(new ApiError(0, 'SOLICITUD_CANCELADA', 'La solicitud fue cancelada.')));
+    const formData = new FormData();
+    formData.append('pago', JSON.stringify(payment));
+    receipts.forEach((receipt) => formData.append('comprobantes', receipt));
+    request.send(formData);
+  });
+}
+
 function tryParseJson(value) {
   try {
     return value ? JSON.parse(value) : null;

@@ -83,7 +83,7 @@ export async function cancelConsumption(pool, { actor, sessionId, consumptionId,
     [consumptionId, sessionId, actor.tenantId]);
     const consumption = rows[0];
     assert(consumption, 404, 'CONSUMO_NO_ENCONTRADO', 'El consumo no existe en esta sesión.');
-    assert(Number(consumption.cantidad_pagada) === 0, 409, 'CONSUMO_PAGADO',
+    assert(Number(consumption.monto_pagado_centavos ?? 0) === 0, 409, 'CONSUMO_PAGADO',
       'Un consumo pagado requiere un reembolso autorizado, no una anulación de comanda.');
     const { rows: previous } = await client.query('SELECT consumo_id FROM consumo_anulaciones WHERE consumo_id=$1',
       [consumptionId]);

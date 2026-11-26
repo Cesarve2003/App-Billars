@@ -1,6 +1,6 @@
 import { findConsumptions, findSession } from '../models/cuentas.js';
 import { assert } from '../errors.js';
-import { accountSnapshot } from './cuentas.js';
+import { accountSnapshot, readSessionPayments } from './cuentas.js';
 
 const OPEN_STATES = ['ACTIVA', 'PAUSADA', 'AGOTADA', 'POR_COBRAR'];
 
@@ -62,9 +62,10 @@ export async function getCurrentClientTable(pool, actor, clock = () => new Date(
       usuario_id=$1 AS es_usuario_actual
     FROM sesion_jugadores WHERE sesion_id=$2 AND establecimiento_id=$3
     ORDER BY entrada_en,id`, [actor.userId, linked.sesion_id, actor.tenantId]);
+  const payments = await readSessionPayments(pool, linked.sesion_id, actor.tenantId);
   const { tiempo_ajustado_por: _adjustedBy, ...publicAccount } = accountSnapshot(session, consumptions, clock());
   return {
-    sesion: publicAccount,
+    sesion: { ...publicAccount, pagos: payments },
     jugador: {
       id: linked.jugador_id, alias: linked.alias,
       entrada_en: linked.entrada_en, salida_en: linked.salida_en,

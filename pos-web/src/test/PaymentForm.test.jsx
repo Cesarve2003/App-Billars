@@ -5,30 +5,38 @@ import PaymentForm from '../components/PaymentForm.jsx';
 import { account } from './fixtures.js';
 
 describe('PaymentForm', () => {
-  it('exige número, foto y verificación visual antes de habilitar el cobro', async () => {
+  it('permite efectivo y exige evidencia únicamente para la porción transferida', async () => {
     const user = userEvent.setup();
     render(<PaymentForm account={account} token="jwt" sessionId={account.sesion_id} onPaid={vi.fn()} />);
-    const submit = screen.getByRole('button', { name: /validar y cobrar/i });
+    const submit = screen.getByRole('button', { name: /registrar cobro/i });
     expect(submit).toBeDisabled();
-
-    await user.upload(screen.getByLabelText(/capturar o subir comprobante/i), new File(['img'], 'receipt.jpg', { type: 'image/jpeg' }));
-    expect(submit).toBeDisabled();
-    await user.click(screen.getByRole('checkbox'));
-    expect(submit).toBeDisabled();
-    await user.type(screen.getByLabelText(/número de comprobante/i), 'trf-12345');
+    await user.type(screen.getByLabelText('Efectivo de Cuenta general de la mesa'), '10.00');
     expect(submit).toBeEnabled();
-    expect(screen.getByAltText('Vista previa del comprobante')).toBeInTheDocument();
+    await user.clear(screen.getByLabelText('Efectivo de Cuenta general de la mesa'));
+    await user.type(screen.getByLabelText('Transferencia de Cuenta general de la mesa'), '10.00');
+    expect(submit).toBeDisabled();
+    await user.type(screen.getByLabelText('Número de comprobante de Cuenta general de la mesa'), 'trf-12345');
+    expect(submit).toBeDisabled();
+    await user.upload(screen.getByLabelText('Comprobante de Cuenta general de la mesa'),
+      new File(['img'], 'receipt.jpg', { type: 'image/jpeg' }));
+    await user.click(screen.getByLabelText('Verificar transferencia de Cuenta general de la mesa'));
+    expect(submit).toBeEnabled();
   });
 
-  it('permite asignar un monto de tiempo y unidades para un pago parcial', async () => {
+  it('divide el saldo por igual y permite método mixto por integrante', async () => {
     const user = userEvent.setup();
-    render(<PaymentForm account={account} token="jwt" sessionId={account.sesion_id} onPaid={vi.fn()} />);
-    await user.click(screen.getByRole('radio', { name: /parcial/i }));
-    await user.clear(screen.getByLabelText('Monto de tiempo'));
-    await user.type(screen.getByLabelText('Monto de tiempo'), '0.50');
-    await user.clear(screen.getByLabelText('Cantidad de Agua'));
-    await user.type(screen.getByLabelText('Cantidad de Agua'), '2');
-    expect(screen.getByText(/monto esperado/i).nextElementSibling).toHaveTextContent(/5,50/);
+    const twoPlayers = { ...account, jugadores: [...account.jugadores,
+      { id: '55555555-5555-4555-8555-555555555555', alias: 'Luis' }] };
+    render(<PaymentForm account={twoPlayers} token="jwt" sessionId={account.sesion_id} onPaid={vi.fn()} />);
+    await user.click(screen.getByRole('radio', { name: /por integrantes/i }));
+    await user.click(screen.getByRole('button', { name: /dividir saldo por igual/i }));
+    expect(screen.getByLabelText('Efectivo de Ana')).toHaveValue(5);
+    expect(screen.getByLabelText('Efectivo de Luis')).toHaveValue(5);
+    await user.clear(screen.getByLabelText('Efectivo de Ana'));
+    await user.type(screen.getByLabelText('Efectivo de Ana'), '2.00');
+    await user.type(screen.getByLabelText('Transferencia de Ana'), '3.00');
+    expect(screen.getByLabelText('Número de comprobante de Ana')).toBeInTheDocument();
+    expect(screen.getByText(/Saldo sin asignar:/)).toHaveTextContent(/0,00/);
   });
 
   it('guarda un monto manual de tiempo con motivo antes del cobro', async () => {
@@ -100,7 +108,7 @@ describe('PaymentForm', () => {
     const { jugadores: _players, ...accountWithoutPlayers } = account;
     render(<PaymentForm account={accountWithoutPlayers} token="jwt" sessionId={account.sesion_id}
       onPaid={vi.fn()} />);
-    expect(screen.getByRole('combobox', { name: /Jugador asociado/ })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'Cuenta general de la mesa' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Cuenta general de la mesa' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Efectivo de Cuenta general de la mesa')).toBeInTheDocument();
   });
 });

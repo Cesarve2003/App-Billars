@@ -77,8 +77,13 @@ El fondo inicial se normaliza a cero cuando se omite. Los movimientos `EGRESO` y
   - `pago`: JSON serializado según `paymentSchema` (`modo`, `numero_comprobante`, `version_cuenta`, `monto_esperado_centavos`, `verificado_visualmente`, `items` y `monto_tiempo_centavos`).
   - `comprobante`: JPEG, PNG o WebP. El servidor valida, limita y normaliza a JPEG.
 - `GET /api/pagos/:paymentId/comprobante`: descarga protegida; no existe directorio estático.
+- `POST /api/sesiones/:sessionId/pagos` con `Idempotency-Key: <UUID>` y multipart:
+  - `pago`: JSON con `modo`, `version_cuenta`, `monto_esperado_centavos` y `asignaciones` por jugador.
+  - Cada asignación separa `efectivo_centavos` y una porción opcional `transferencia` con monto, número único, verificación e índice de fotografía.
+  - `comprobantes`: cero a ocho imágenes, una por cada transferencia y en el mismo orden de sus índices.
+- `GET /api/pagos/metodos/:paymentId/comprobante`: evidencia protegida de una porción transferida.
 
-Los importes se expresan en centavos. Un cobro `PARCIAL` nunca detiene el tiempo ni libera la mesa. Un cobro `TOTAL` fija el final facturable, incluye todo lo pendiente y libera la mesa únicamente con saldo cero.
+Los importes se expresan en centavos. Los pagos se aplican primero al tiempo y luego a los productos pendientes sin volver a descontar inventario. Una sesión `ACTIVA` no se libera aunque un parcial cubra su saldo momentáneo. Una sesión ya detenida en `POR_COBRAR` se finaliza y libera automáticamente cuando cualquier último pago deja el saldo en cero.
 
 La transferencia no usa estado pendiente ni reserva conceptos: el personal la verifica en la banca y la registra inmediatamente. El número de comprobante y la fotografía son obligatorios; el número no puede repetirse dentro del establecimiento. Después del `COMMIT`, el outbox emite `pago:exitoso` a los clientes autenticados vinculados con la sesión.
 
@@ -89,7 +94,7 @@ La publicación `cuenta:actualizada` usa un outbox PostgreSQL que se procesa des
 ### Historiales
 
 - `GET /api/historial/:tipo`: ADMIN y CAJERO; tipos `sesiones`, `cobros`, `consumos`, `inventario`, `caja` y `auditoria`.
-- `GET /api/mi-historial/:tipo`: solo CLIENTE; tipos `sesiones` y `cobros` vinculados mediante `sesion_jugadores.usuario_id`.
+- `GET /api/mi-historial/:tipo`: solo CLIENTE; tipos `sesiones`, `cobros` y `consumos` vinculados mediante `sesion_jugadores.usuario_id`.
 - Filtros comunes: `desde`, `hasta`, `limite` (máximo 100) y `offset`.
 
 Un CLIENTE no puede acceder a `/api/historial`, aunque manipule la URL o la interfaz. Su historial no incluye otros jugadores, caja, Kardex ni auditoría interna.
