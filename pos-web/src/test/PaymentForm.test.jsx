@@ -19,6 +19,7 @@ describe('PaymentForm', () => {
     expect(submit).toBeDisabled();
     await user.upload(screen.getByLabelText('Comprobante de Cuenta general de la mesa'),
       new File(['img'], 'receipt.jpg', { type: 'image/jpeg' }));
+    expect(screen.getByAltText('Vista previa del comprobante de Cuenta general de la mesa')).toBeInTheDocument();
     await user.click(screen.getByLabelText('Verificar transferencia de Cuenta general de la mesa'));
     expect(submit).toBeEnabled();
   });

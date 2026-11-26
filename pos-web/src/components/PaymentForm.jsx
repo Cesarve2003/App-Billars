@@ -193,6 +193,7 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
             <small>{allocation.comprobante?.name ?? 'Use una imagen legible.'}</small></label>
           <input id={`receipt-${index}`} aria-label={`Comprobante de ${allocation.jugador}`} className="visually-hidden" type="file" accept="image/*" capture="environment"
             onChange={(event) => updateAllocation(index, 'comprobante', event.target.files?.[0] ?? null)} />
+          <ReceiptPreview file={allocation.comprobante} player={allocation.jugador} />
           <label className="verification"><input type="checkbox" aria-label={`Verificar transferencia de ${allocation.jugador}`}
             checked={allocation.verificado} onChange={(event) => updateAllocation(index, 'verificado', event.target.checked)} />
             <span>Verifiqué visualmente esta transferencia en la banca.</span></label>
@@ -209,4 +210,19 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
     <button className="primary-button" type="submit" disabled={!canSubmit}>
       {submitting ? 'Registrando pago…' : `Registrar cobro ${formatMoney(amount)}`}</button>
   </form>;
+}
+
+function ReceiptPreview({ file, player }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!file) {
+      setUrl('');
+      return undefined;
+    }
+    const nextUrl = URL.createObjectURL(file);
+    setUrl(nextUrl);
+    return () => URL.revokeObjectURL(nextUrl);
+  }, [file]);
+  return url ? <img className="receipt-preview" src={url}
+    alt={`Vista previa del comprobante de ${player}`} /> : null;
 }
