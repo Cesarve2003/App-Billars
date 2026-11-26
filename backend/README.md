@@ -91,6 +91,17 @@ ADMIN y CAJERO pueden ajustar el importe de tiempo únicamente con la sesión de
 
 La publicación `cuenta:actualizada` usa un outbox PostgreSQL que se procesa después del commit y se emite por Socket.io a la sala aislada del establecimiento.
 
+### Feed de publicaciones
+
+- `GET /api/feed/publicaciones`: feed vigente para cualquier usuario autenticado del establecimiento.
+- `GET /api/publicaciones`: administración para ADMIN/CAJERO, incluyendo programadas, expiradas y retiradas.
+- `POST /api/publicaciones`: crea noticias, promociones o torneos mediante multipart (`publicacion` e `imagen` opcional).
+- `PATCH /api/publicaciones/:publicationId`: edición con control de versión y reemplazo opcional de imagen.
+- `POST /api/publicaciones/:publicationId/retirar`: retiro auditado, exclusivo de ADMIN y con motivo obligatorio.
+- `GET /api/publicaciones/:publicationId/imagen`: imagen protegida y aislada por establecimiento.
+
+Las publicaciones usan una vigencia inicial/final. El cliente solo recibe contenido `PUBLICADA` dentro de esa vigencia; las expiradas o retiradas se conservan para administración y auditoría. Cada cambio genera `feed:actualizado` mediante el outbox. Torneos v1 son únicamente informativos, sin inscripciones ni llaves.
+
 ### Historiales
 
 - `GET /api/historial/:tipo`: ADMIN y CAJERO; tipos `sesiones`, `cobros`, `consumos`, `inventario`, `caja` y `auditoria`.

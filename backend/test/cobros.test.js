@@ -42,6 +42,7 @@ const migrationPaths = [
   '007_autenticacion_personal.sql',
   '008_autenticacion_clientes_firebase.sql',
   '009_pagos_mixtos_por_jugador.sql',
+  '010_feed_publicaciones.sql',
 ].map((name) =>
   join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'db', 'migrations', name));
 
@@ -642,6 +643,67 @@ test('el personal ve todo el historial y CLIENTE solo sus registros vinculados',
   const personalConsumptions = await request(context.app).get('/api/mi-historial/consumos')
     .set('Authorization', `Bearer ${clientToken}`).expect(200);
   assert.equal(personalConsumptions.body.registros[0].nombre_producto, 'Agua');
+});
+
+test('ADMIN y CAJERO administran un feed vigente, aislado y auditado para clientes', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const cashierToken = token(ids.cashier, ids.tenant, 'CAJERO');
+  const created = await request(context.app).post('/api/publicaciones')
+    .set('Authorization', `Bearer ${cashierToken}`)
+    .field('publicacion', JSON.stringify({
+      tipo: 'TORNEO', titulo: 'Torneo relámpago',
+      contenido: 'Torneo informativo del sábado a las 19:00.',
+      vigente_desde: '2026-01-01T00:00:00.000Z',
+      vigente_hasta: '2030-01-01T00:00:00.000Z',
+    }))
+    .attach('imagen', context.image, { filename: 'torneo.png', contentType: 'image/png' })
+    .expect(201);
+  const publication = created.body.publicacion;
+  assert.equal(publication.tipo, 'TORNEO');
+  assert.equal(publication.vigente, true);
+  assert.equal(publication.autor, 'Cajero');
+  assert.ok(publication.imagen_url);
+
+  const clientToken = token(ids.client, ids.tenant, 'CLIENTE');
+  const feed = await request(context.app).get('/api/feed/publicaciones')
+    .set('Authorization', `Bearer ${clientToken}`).expect(200);
+  assert.equal(feed.body.publicaciones.length, 1);
+  assert.equal(feed.body.publicaciones[0].titulo, 'Torneo relámpago');
+  await request(context.app).get(publication.imagen_url)
+    .set('Authorization', `Bearer ${clientToken}`).expect(200).expect('Content-Type', 'image/jpeg');
+  await request(context.app).get(publication.imagen_url)
+    .set('Authorization', `Bearer ${token(ids.otherAdmin, ids.otherTenant)}`).expect(404);
+
+  const updated = await request(context.app).patch(`/api/publicaciones/${publication.id}`)
+    .set('Authorization', `Bearer ${cashierToken}`)
+    .field('publicacion', JSON.stringify({
+      version: publication.version, titulo: 'Torneo relámpago actualizado',
+    })).expect(200);
+  assert.equal(updated.body.publicacion.version, 2);
+  await request(context.app).post(`/api/publicaciones/${publication.id}/retirar`)
+    .set('Authorization', `Bearer ${cashierToken}`)
+    .send({ version: 2, motivo: 'Intento sin permisos' }).expect(403);
+  const withdrawn = await request(context.app).post(`/api/publicaciones/${publication.id}/retirar`)
+    .set('Authorization', `Bearer ${token()}`)
+    .send({ version: 2, motivo: 'El torneo fue cancelado' }).expect(200);
+  assert.equal(withdrawn.body.publicacion.estado, 'RETIRADA');
+  const emptyFeed = await request(context.app).get('/api/feed/publicaciones')
+    .set('Authorization', `Bearer ${clientToken}`).expect(200);
+  assert.equal(emptyFeed.body.publicaciones.length, 0);
+  await request(context.app).get(publication.imagen_url)
+    .set('Authorization', `Bearer ${clientToken}`).expect(404);
+  await request(context.app).get(publication.imagen_url)
+    .set('Authorization', `Bearer ${token()}`).expect(200);
+  const audit = await context.db.query(`SELECT accion FROM auditoria
+    WHERE entidad_id=$1 ORDER BY creado_en,accion`, [publication.id]);
+  assert.deepEqual(new Set(audit.rows.map((row) => row.accion)), new Set([
+    'PUBLICACION_CREADA', 'PUBLICACION_ACTUALIZADA', 'PUBLICACION_RETIRADA',
+  ]));
+  const events = await context.db.query(`SELECT payload FROM eventos_pendientes
+    WHERE evento='feed:actualizado' ORDER BY creado_en,id`);
+  assert.equal(events.rows.length, 3);
+  assert.deepEqual(events.rows[0].payload.destinatarios_usuario_ids.sort(), [ids.client, ids.otherClient].sort());
 });
 
 test('registra consumo, stock y Kardex en una sola transacción', async (t) => {

@@ -1,5 +1,6 @@
 import type {
   ClientSessionResponse, CurrentTable, HistoryConsumption, HistoryPaymentMethod, HistorySession,
+  FeedPublication,
 } from '@/types';
 
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? '').replace(/\/$/, '');
@@ -64,4 +65,10 @@ export function getPaymentHistory(accessToken: string, signal?: AbortSignal) {
 
 export function getConsumptionHistory(accessToken: string, signal?: AbortSignal) {
   return requestJson<{ registros: HistoryConsumption[] }>('/api/mi-historial/consumos?limite=100&offset=0', accessToken, signal);
+}
+
+export function getFeed(accessToken: string, signal?: AbortSignal) {
+  return requestJson<{ publicaciones: FeedPublication[]; paginacion: { hay_mas: boolean } }>(
+    '/api/feed/publicaciones?limite=50&offset=0', accessToken, signal,
+  );
 }

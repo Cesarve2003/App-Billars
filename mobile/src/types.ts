@@ -130,3 +130,16 @@ export type HistoryConsumption = {
   precio_unitario_centavos: number;
   monto_pagado_centavos: number;
 };
+
+export type FeedPublication = {
+  id: string;
+  tipo: 'NOTICIA' | 'PROMOCION' | 'TORNEO';
+  titulo: string;
+  contenido: string;
+  imagen_url: string | null;
+  vigente_desde: string;
+  vigente_hasta: string;
+  autor: string;
+  actualizado_en: string;
+  version: number;
+};

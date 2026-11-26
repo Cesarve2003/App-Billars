@@ -25,3 +25,18 @@ export async function normalizeReceipt(file, maxBytes) {
     throw new AppError(415, 'IMAGEN_INVALIDA', 'El archivo no es una imagen válida o está dañado.');
   }
 }
+
+export async function normalizePublicationImage(file, maxBytes) {
+  assert(file?.buffer?.length, 400, 'IMAGEN_REQUERIDA', 'Adjunte una imagen para la publicación.');
+  try {
+    return await normalizeReceipt(file, maxBytes);
+  } catch (error) {
+    if (error.code === 'COMPROBANTE_REQUERIDO') {
+      throw new AppError(400, 'IMAGEN_REQUERIDA', 'Adjunte una imagen para la publicación.');
+    }
+    if (error.code === 'COMPROBANTE_MUY_GRANDE') {
+      throw new AppError(413, 'IMAGEN_MUY_GRANDE', 'La imagen supera el tamaño permitido.');
+    }
+    throw error;
+  }
+}

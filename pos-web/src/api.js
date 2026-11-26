@@ -196,6 +196,48 @@ export async function getRegisteredClients(token, search = '') {
   return (await authorizedJson(`/api/clientes?${query}`, token))?.clientes ?? [];
 }
 
+export async function getPublications(token, filters = {}) {
+  const query = new URLSearchParams({
+    limite: String(filters.limite ?? 100), offset: String(filters.offset ?? 0),
+    estado: filters.estado ?? 'TODAS',
+  });
+  return authorizedJson(`/api/publicaciones?${query}`, token);
+}
+
+export async function createPublication(token, input, image) {
+  return publicationMultipart('/api/publicaciones', token, 'POST', input, image);
+}
+
+export async function updatePublication(token, publicationId, input, image) {
+  return publicationMultipart(`/api/publicaciones/${encodeURIComponent(publicationId)}`, token, 'PATCH', input, image);
+}
+
+export async function withdrawPublication(token, publicationId, input) {
+  return (await authorizedJson(`/api/publicaciones/${encodeURIComponent(publicationId)}/retirar`, token, {
+    method: 'POST', body: JSON.stringify(input),
+  })).publicacion;
+}
+
+export async function getPublicationImage(token, publicationId) {
+  const response = await fetch(`${apiConfig.baseUrl}/api/publicaciones/${encodeURIComponent(publicationId)}/imagen`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) throw toApiError(response.status, await parseResponse(response));
+  return response.blob();
+}
+
+async function publicationMultipart(path, token, method, input, image) {
+  const formData = new FormData();
+  formData.append('publicacion', JSON.stringify(input));
+  if (image) formData.append('imagen', image);
+  const response = await fetch(`${apiConfig.baseUrl}${path}`, {
+    method, credentials: 'include', headers: { Authorization: `Bearer ${token}` }, body: formData,
+  });
+  const body = await parseResponse(response);
+  if (!response.ok) throw toApiError(response.status, body);
+  return body.publicacion;
+}
+
 export async function openTableSession(token, tableId, input) {
   return (await authorizedJson(`/api/mesas/${encodeURIComponent(tableId)}/sesiones`, token, {
     method: 'POST', body: JSON.stringify(input),

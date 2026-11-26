@@ -227,6 +227,27 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .danger-button { margin-top: 18px; border: 1px solid rgba(255, 139, 124, .5); background: rgba(255, 139, 124, .12); color: #ff9f91; border-radius: 10px; padding: 11px 16px; font-weight: 800; }
 .nested-button { margin-top: 8px; width: 100%; }
 .cash-page { display: grid; gap: 20px; }
+.feed-admin-page { display: grid; grid-template-columns: minmax(380px, .8fr) minmax(520px, 1.2fr); align-items: start; gap: 24px; }
+.feed-editor { position: sticky; top: 94px; }
+.feed-form-grid { grid-template-columns: .7fr 1.3fr; }
+.feed-form-grid label:nth-child(3), .feed-form-grid label:nth-child(4) { grid-column: auto; }
+.publication-preview { width: 100%; max-height: 360px; object-fit: contain; border-radius: 14px; background: #090a0c; margin: 14px 0; }
+.feed-records { min-width: 0; }
+.feed-admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.feed-admin-card { overflow: hidden; }
+.feed-admin-image { width: calc(100% + 32px); height: 210px; object-fit: cover; margin: -16px -16px 8px; }
+.feed-image-loading { height: 150px; display: grid; place-items: center; margin: -16px -16px 8px; color: var(--muted); background: #101210; }
+.feed-card-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.feed-type { color: #111214; background: var(--gold); border-radius: 999px; padding: 5px 9px; font-size: .7rem; font-weight: 900; }
+.feed-type-promocion { background: var(--success); }
+.feed-type-torneo { background: var(--info); }
+.feed-admin-card h3 { margin: 3px 0; font-size: 1.25rem; }
+.feed-admin-card p { color: var(--muted); white-space: pre-wrap; line-height: 1.5; }
+.feed-admin-card small { display: block; color: var(--muted); }
+.feed-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.feed-actions .danger-button, .feed-actions .secondary-button { margin: 0; }
+.feed-withdrawn { color: #ff9f91 !important; font-weight: 700; }
+.feed-withdraw-panel { grid-column: 1 / -1; max-width: 680px; }
 .cash-open { max-width: 520px; }
 .cash-open p, .cash-summary small, .cash-movements { color: var(--muted); }
 .cash-open label, .operation-panel label { display: grid; gap: 7px; margin-top: 14px; }
@@ -293,7 +314,8 @@ fieldset { border: 0; padding: 0; margin: 0; }
   .workspace { grid-template-columns: 1fr; }
   .account-card { position: static; }
   .loader-grid { grid-template-columns: 1fr; }
-  .access-bar, .configuration-grid, .catalog-top-grid { grid-template-columns: 1fr; }
+  .access-bar, .configuration-grid, .catalog-top-grid, .feed-admin-page { grid-template-columns: 1fr; }
+  .feed-editor { position: static; }
   .access-bar small { grid-column: auto; }
   .api-indicator { display: none; }
   .topbar { padding-top: 8px; padding-bottom: 8px; flex-wrap: wrap; }

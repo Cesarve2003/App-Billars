@@ -11,6 +11,7 @@ type ClientDataValue = {
   loading: boolean;
   error: string | null;
   connected: boolean;
+  feedRevision: number;
   paymentNotice: PaymentSuccessNotice | null;
   dismissPaymentNotice: () => void;
   refresh: () => Promise<void>;
@@ -25,6 +26,7 @@ export function ClientDataProvider({ children }: PropsWithChildren) {
   const [error, setError] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
   const [paymentNotice, setPaymentNotice] = useState<PaymentSuccessNotice | null>(null);
+  const [feedRevision, setFeedRevision] = useState(0);
 
   const refresh = useCallback(async () => {
     if (!session) return;
@@ -79,13 +81,14 @@ export function ClientDataProvider({ children }: PropsWithChildren) {
       if (notice) setPaymentNotice(notice);
       void refresh();
     });
+    socket.on('feed:actualizado', () => setFeedRevision((current) => current + 1));
     return () => { socket.disconnect(); };
   }, [session, refresh]);
 
   const dismissPaymentNotice = useCallback(() => setPaymentNotice(null), []);
   const value = useMemo(() => ({
-    current, loading, error, connected, paymentNotice, dismissPaymentNotice, refresh,
-  }), [current, loading, error, connected, paymentNotice, dismissPaymentNotice, refresh]);
+    current, loading, error, connected, feedRevision, paymentNotice, dismissPaymentNotice, refresh,
+  }), [current, loading, error, connected, feedRevision, paymentNotice, dismissPaymentNotice, refresh]);
   return <ClientDataContext value={value}>{children}</ClientDataContext>;
 }
 

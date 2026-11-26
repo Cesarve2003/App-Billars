@@ -54,6 +54,8 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 46. Pagos parciales organizados por integrante, con porciones separadas por método y botón para dividir el saldo equitativamente.
 47. Cierre automático de sesiones `POR_COBRAR` al completar el saldo mediante parciales; las sesiones activas nunca se liberan por saldo momentáneamente cero.
 48. Pre-factura e historial móvil detallados con tiempo, productos, jugadores, pagos, métodos y números de comprobante.
+49. Feed administrable desde el POS para noticias, promociones y torneos, con imagen normalizada, programación por vigencia, edición y retiro auditado exclusivo de ADMIN.
+50. Pestaña móvil “Novedades” con detalle expandible, imágenes protegidas y recarga en tiempo real mediante `feed:actualizado`.
 
 ## Persistencia local
 
@@ -66,13 +68,14 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 - `007_autenticacion_personal.sql` agrega credenciales con hash y sesiones refresh revocables sin alterar registros operativos.
 - `008_autenticacion_clientes_firebase.sql` agrega identidad Firebase, foto de perfil y refresh móvil rotatorio.
 - `009_pagos_mixtos_por_jugador.sql` conserva pagos históricos y agrega asignaciones por integrante, desglose efectivo/transferencia y pagos monetarios parciales de productos.
+- `010_feed_publicaciones.sql` agrega publicaciones aisladas por establecimiento, tipos, vigencia, imágenes, control de versión y retiro trazable.
 - El bootstrap local crea solo `App Billars` y el ADMIN técnico. No crea mesas, productos, sesiones ni transacciones ficticias.
 - PostgreSQL local es la autoridad operativa prevista; la sincronización cloud se implementará posteriormente mediante outbox/inbox e idempotencia.
 
 ## Validación ejecutada
 
-- Backend: 22 pruebas integradas aprobadas, incluidos pagos mixtos por integrante, liberación al saldar y protección de sesiones activas.
-- Frontend: 34 pruebas aprobadas en 11 archivos.
+- Backend: 23 pruebas integradas aprobadas, incluidos feed aislado/auditado, pagos mixtos por integrante, liberación al saldar y protección de sesiones activas.
+- Frontend: 36 pruebas aprobadas en 12 archivos.
 - Móvil: 4 pruebas de dominio/eventos, TypeScript estricto, lint y Expo Doctor 20/20 aprobados.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.
@@ -89,7 +92,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 1. Instalar la development build definitiva y probar Google Sign-In en un dispositivo Android.
 2. Probar asignación de mesa con una identidad CLIENTE real.
 3. Notificaciones FCM.
-4. Noticias/torneos y chat global cuando exista identidad móvil real.
+4. Chat global y herramientas de moderación.
 
 ## Riesgos y límites conocidos
 

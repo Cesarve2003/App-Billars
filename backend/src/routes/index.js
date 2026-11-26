@@ -11,6 +11,7 @@ import { createHistoryController } from '../controllers/historial.js';
 import { createAuthController } from '../controllers/auth.js';
 import { createStaffController } from '../controllers/personal.js';
 import { createClientController } from '../controllers/clientes.js';
+import { createPublicationController } from '../controllers/publicaciones.js';
 import { AppError } from '../errors.js';
 import { authenticate, requireRoles, requireUpdatedPassword } from '../middleware/auth.js';
 import { validateBody, validateParams, validateQuery } from '../middleware/validate.js';
@@ -39,6 +40,9 @@ import {
   loginSchema, resetStaffPasswordSchema, staffParamsSchema, updateStaffSchema,
 } from '../validators/auth.js';
 import { clientSearchSchema } from '../validators/clientes.js';
+import {
+  feedListSchema, publicationListSchema, publicationParamsSchema, withdrawPublicationSchema,
+} from '../validators/publicaciones.js';
 
 export function createApiRouter(dependencies) {
   const router = Router();
@@ -53,6 +57,7 @@ export function createApiRouter(dependencies) {
   const auth = createAuthController(dependencies);
   const staff = createStaffController(dependencies);
   const clients = createClientController(dependencies);
+  const publications = createPublicationController(dependencies);
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: dependencies.maxReceiptBytes, files: 8, fields: 2, fieldSize: 128 * 1024 },
@@ -77,8 +82,16 @@ export function createApiRouter(dependencies) {
   router.get('/mi-historial/:tipo', requireRoles('CLIENTE'),
     validateParams(personalHistoryParamsSchema), validateQuery(historyQuerySchema), history.personal);
   router.get('/mi-mesa', requireRoles('CLIENTE'), clients.currentTable);
+  router.get('/feed/publicaciones', validateQuery(feedListSchema), publications.feed);
+  router.get('/publicaciones/:publicationId/imagen', validateParams(publicationParamsSchema), publications.image);
   router.use(requireRoles('ADMIN', 'CAJERO'));
   router.get('/clientes', validateQuery(clientSearchSchema), clients.list);
+  router.get('/publicaciones', validateQuery(publicationListSchema), publications.list);
+  router.post('/publicaciones', upload.single('imagen'), publications.create);
+  router.patch('/publicaciones/:publicationId', validateParams(publicationParamsSchema),
+    upload.single('imagen'), publications.update);
+  router.post('/publicaciones/:publicationId/retirar', requireRoles('ADMIN'),
+    validateParams(publicationParamsSchema), validateBody(withdrawPublicationSchema), publications.withdraw);
   router.get('/historial/:tipo', validateParams(staffHistoryParamsSchema),
     validateQuery(historyQuerySchema), history.staff);
   router.get('/personal', requireRoles('ADMIN'), staff.list);
