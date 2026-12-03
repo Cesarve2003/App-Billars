@@ -6,7 +6,7 @@ import { Screen } from '@/components/Screen';
 import { StateMessage } from '@/components/StateMessage';
 import { useClientData } from '@/context/client-data';
 import { useSession } from '@/context/session';
-import { API_URL, getFeed } from '@/lib/api';
+import { API_URL, cancelTournamentRegistration, getFeed, registerTournament } from '@/lib/api';
 import { colors, spacing } from '@/theme';
 import type { FeedPublication } from '@/types';
 
@@ -19,6 +19,8 @@ export default function FeedScreen() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [actionId, setActionId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ publicationId: string; error: boolean; message: string } | null>(null);
   const load = useCallback(async () => {
     if (!session) return;
     setLoading(true);
@@ -30,6 +32,25 @@ export default function FeedScreen() {
     } finally { setLoading(false); }
   }, [session]);
   useFocusEffect(useCallback(() => { if (feedRevision >= 0) void load(); }, [load, feedRevision]));
+
+  async function toggleRegistration(publication: FeedPublication) {
+    if (!session || actionId) return;
+    setActionId(publication.id);
+    setFeedback(null);
+    try {
+      if (publication.usuario_preinscrito) {
+        await cancelTournamentRegistration(session.accessToken, publication.id);
+      } else {
+        await registerTournament(session.accessToken, publication.id);
+      }
+      await load();
+      setFeedback({ publicationId: publication.id, error: false,
+        message: publication.usuario_preinscrito ? 'Preinscripción cancelada.' : 'Tu preinscripción quedó registrada.' });
+    } catch (requestError) {
+      setFeedback({ publicationId: publication.id, error: true,
+        message: requestError instanceof Error ? requestError.message : 'No se pudo actualizar la preinscripción.' });
+    } finally { setActionId(null); }
+  }
 
   return <Screen title="Novedades" subtitle="Noticias, promociones y torneos del establecimiento"
     refreshing={loading} onRefresh={load}>
@@ -50,6 +71,33 @@ export default function FeedScreen() {
             <Text style={styles.content}>{content}</Text>
             {canExpand && <Pressable accessibilityRole="button" onPress={() => setExpanded(opened ? null : publication.id)}>
               <Text style={styles.more}>{opened ? 'Ver menos' : 'Ver detalle'}</Text></Pressable>}
+            {publication.tipo === 'TORNEO' && <View style={styles.registrationBlock}>
+              <View style={styles.registrationHeading}>
+                <Text style={styles.registrationTitle}>Preinscritos</Text>
+                <Text style={styles.registrationCount}>{publication.total_preinscritos}</Text>
+              </View>
+              {publication.preinscripciones.length ? <View style={styles.participantList}>
+                {publication.preinscripciones.map((participant) => <View style={styles.participant}
+                  key={`${participant.nombre}-${participant.preinscrito_en}`}>
+                  {participant.foto_url
+                    ? <Image source={{ uri: participant.foto_url }} style={styles.avatar} />
+                    : <View style={styles.avatar}><Text style={styles.avatarText}>{initials(participant.nombre)}</Text></View>}
+                  <View style={styles.participantText}><Text style={styles.participantName}>{participant.nombre}</Text>
+                    <Text style={styles.participantDate}>Desde {formatDate(participant.preinscrito_en)}</Text></View>
+                </View>)}</View>
+                : <Text style={styles.emptyParticipants}>Sé la primera persona en preinscribirse.</Text>}
+              {feedback?.publicationId === publication.id && <Text accessibilityLiveRegion="polite"
+                style={feedback.error ? styles.feedbackError : styles.feedbackSuccess}>{feedback.message}</Text>}
+              <Pressable accessibilityRole="button" accessibilityState={{ disabled: actionId !== null,
+                selected: publication.usuario_preinscrito }} disabled={actionId !== null}
+                style={[styles.registrationButton, publication.usuario_preinscrito && styles.cancelButton,
+                  actionId !== null && styles.disabledButton]}
+                onPress={() => { void toggleRegistration(publication); }}>
+                <Text style={[styles.registrationButtonText,
+                  publication.usuario_preinscrito && styles.cancelButtonText]}>{actionId === publication.id
+                    ? 'Procesando…' : publication.usuario_preinscrito ? 'Cancelar preinscripción' : 'Preinscribirme'}</Text>
+              </Pressable>
+            </View>}
             <View style={styles.footer}><Text style={styles.author}>Publicado por {publication.autor}</Text>
               <Text style={styles.validity}>Hasta {formatDate(publication.vigente_hasta)}</Text></View>
           </Card>;
@@ -58,6 +106,7 @@ export default function FeedScreen() {
 }
 
 const formatDate = (value: string) => new Intl.DateTimeFormat('es-EC', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 const styles = StyleSheet.create({
   image: { width: '100%', height: 210, borderRadius: 14, backgroundColor: colors.surfaceRaised },
   heading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
@@ -65,6 +114,24 @@ const styles = StyleSheet.create({
   typePROMOCION: { backgroundColor: colors.success }, typeTORNEO: { backgroundColor: '#71c7ec' },
   date: { color: colors.muted, fontSize: 11 }, title: { color: colors.text, fontSize: 22, lineHeight: 28, fontWeight: '900' },
   content: { color: colors.text, fontSize: 15, lineHeight: 23 }, more: { color: colors.primary, fontWeight: '800' },
+  registrationBlock: { borderTopColor: colors.border, borderTopWidth: 1, paddingTop: spacing.md, gap: spacing.sm },
+  registrationHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  registrationTitle: { color: colors.text, fontSize: 17, fontWeight: '900' },
+  registrationCount: { minWidth: 30, textAlign: 'center', color: colors.primaryDark, backgroundColor: colors.primary,
+    borderRadius: 15, paddingHorizontal: 8, paddingVertical: 4, fontWeight: '900' },
+  participantList: { gap: spacing.sm }, participant: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.surfaceRaised,
+    alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: colors.primary, fontSize: 12, fontWeight: '900' }, participantText: { flex: 1 },
+  participantName: { color: colors.text, fontWeight: '800' }, participantDate: { color: colors.muted, fontSize: 10, marginTop: 2 },
+  emptyParticipants: { color: colors.muted, fontSize: 13 },
+  registrationButton: { minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 12,
+    backgroundColor: colors.primary, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  registrationButtonText: { color: colors.primaryDark, fontWeight: '900' },
+  cancelButton: { backgroundColor: 'transparent', borderColor: colors.danger, borderWidth: 1 },
+  cancelButtonText: { color: colors.danger }, disabledButton: { opacity: 0.55 },
+  feedbackSuccess: { color: colors.success, fontSize: 12, fontWeight: '700' },
+  feedbackError: { color: colors.danger, fontSize: 12, fontWeight: '700' },
   footer: { borderTopColor: colors.border, borderTopWidth: 1, paddingTop: spacing.sm, gap: 3 },
   author: { color: colors.muted, fontSize: 12 }, validity: { color: colors.muted, fontSize: 11 },
 });

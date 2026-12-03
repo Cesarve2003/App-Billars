@@ -1,6 +1,6 @@
 import type {
   ClientSessionResponse, CurrentTable, HistoryConsumption, HistoryPaymentMethod, HistorySession,
-  FeedPublication,
+  FeedPublication, TournamentRegistration,
 } from '@/types';
 
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? '').replace(/\/$/, '');
@@ -12,10 +12,11 @@ export class ApiError extends Error {
   }
 }
 
-async function requestJson<T>(path: string, accessToken: string, signal?: AbortSignal): Promise<T> {
+async function requestJson<T>(path: string, accessToken: string, signal?: AbortSignal,
+  method: 'GET' | 'POST' | 'DELETE' = 'GET'): Promise<T> {
   if (!API_URL) throw new ApiError(0, 'API_NO_CONFIGURADA', 'Configure EXPO_PUBLIC_API_URL para conectar la aplicación.');
   const response = await fetch(`${API_URL}${path}`, {
-    headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' }, signal,
+    method, headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' }, signal,
   });
   const body = await response.json().catch(() => null);
   if (!response.ok) {
@@ -70,5 +71,19 @@ export function getConsumptionHistory(accessToken: string, signal?: AbortSignal)
 export function getFeed(accessToken: string, signal?: AbortSignal) {
   return requestJson<{ publicaciones: FeedPublication[]; paginacion: { hay_mas: boolean } }>(
     '/api/feed/publicaciones?limite=50&offset=0', accessToken, signal,
+  );
+}
+
+export function registerTournament(accessToken: string, publicationId: string) {
+  return requestJson<{ preinscripcion: TournamentRegistration }>(
+    `/api/feed/publicaciones/${encodeURIComponent(publicationId)}/preinscripcion`,
+    accessToken, undefined, 'POST',
+  );
+}
+
+export function cancelTournamentRegistration(accessToken: string, publicationId: string) {
+  return requestJson<{ preinscripcion: TournamentRegistration }>(
+    `/api/feed/publicaciones/${encodeURIComponent(publicationId)}/preinscripcion`,
+    accessToken, undefined, 'DELETE',
   );
 }

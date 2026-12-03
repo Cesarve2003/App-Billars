@@ -244,6 +244,16 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .feed-admin-card h3 { margin: 3px 0; font-size: 1.25rem; }
 .feed-admin-card p { color: var(--muted); white-space: pre-wrap; line-height: 1.5; }
 .feed-admin-card small { display: block; color: var(--muted); }
+.tournament-participants { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(113, 199, 236, .05); }
+.tournament-participants-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.tournament-participants-heading h4 { margin: 0; }
+.tournament-participants-heading > span { min-width: 28px; padding: 4px 8px; border-radius: 999px; color: #111214; background: var(--info); font-size: .75rem; font-weight: 900; text-align: center; }
+.tournament-participants ul { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; }
+.tournament-participants li { display: flex; align-items: center; gap: 9px; }
+.tournament-participants li img, .participant-avatar { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; object-fit: cover; }
+.participant-avatar { display: grid; place-items: center; color: #111214; background: var(--info); font-size: .7rem; font-weight: 900; }
+.tournament-participants li strong, .tournament-participants li small { display: block; }
+.feed-no-participants { margin: 0; font-size: .8rem; }
 .feed-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .feed-actions .danger-button, .feed-actions .secondary-button { margin: 0; }
 .feed-withdrawn { color: #ff9f91 !important; font-weight: 700; }

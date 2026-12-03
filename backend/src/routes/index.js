@@ -83,6 +83,10 @@ export function createApiRouter(dependencies) {
     validateParams(personalHistoryParamsSchema), validateQuery(historyQuerySchema), history.personal);
   router.get('/mi-mesa', requireRoles('CLIENTE'), clients.currentTable);
   router.get('/feed/publicaciones', validateQuery(feedListSchema), publications.feed);
+  router.post('/feed/publicaciones/:publicationId/preinscripcion', requireRoles('CLIENTE'),
+    validateParams(publicationParamsSchema), publications.registerTournament);
+  router.delete('/feed/publicaciones/:publicationId/preinscripcion', requireRoles('CLIENTE'),
+    validateParams(publicationParamsSchema), publications.cancelTournamentRegistration);
   router.get('/publicaciones/:publicationId/imagen', validateParams(publicationParamsSchema), publications.image);
   router.use(requireRoles('ADMIN', 'CAJERO'));
   router.get('/clientes', validateQuery(clientSearchSchema), clients.list);

@@ -33,7 +33,7 @@ Implementado y probado actualmente:
 - Historiales paginados de sesiones, cobros, consumos, inventario, caja y auditoría para ADMIN/CAJERO; Caja muestra ingresos, egresos, retiros, resultado neto y detalle de cada cierre.
 - Contrato de historial móvil aislado: CLIENTE consulta sesiones, productos y cobros vinculados a su propio usuario, con factura detallada por jugador y método.
 - Base móvil Expo/React Native para Android con “Mi mesa”, cronómetro, jugadores, pre-factura, historial, perfil y confirmación visible de pagos por Socket.io.
-- Feed móvil de noticias, promociones y torneos administrado desde el POS, con imágenes protegidas, vigencia automática y actualización por Socket.io.
+- Feed móvil de noticias, promociones y torneos administrado desde el POS, con imágenes protegidas, vigencia automática, preinscripción pública a torneos y actualización por Socket.io.
 - Endpoint `GET /api/mi-mesa` aislado por `usuario_id`; una cuenta CLIENTE nunca puede consultar la mesa de otro usuario.
 - Autenticación móvil Firebase con correo verificado, recuperación y sesión backend rotatoria almacenada en SecureStore.
 - Split Bill monetario por integrante, con importes libres o reparto equitativo.

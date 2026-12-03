@@ -142,4 +142,21 @@ export type FeedPublication = {
   autor: string;
   actualizado_en: string;
   version: number;
+  total_preinscritos: number;
+  usuario_preinscrito: boolean;
+  preinscripciones: TournamentParticipant[];
+};
+
+export type TournamentParticipant = {
+  nombre: string;
+  foto_url: string | null;
+  preinscrito_en: string;
+};
+
+export type TournamentRegistration = {
+  publicacion_id: string;
+  estado: 'ACTIVA' | 'CANCELADA';
+  preinscrito_en?: string;
+  cancelado_en?: string;
+  repetida?: boolean;
 };

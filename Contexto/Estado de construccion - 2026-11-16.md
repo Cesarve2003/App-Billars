@@ -56,6 +56,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 48. Pre-factura e historial móvil detallados con tiempo, productos, jugadores, pagos, métodos y números de comprobante.
 49. Feed administrable desde el POS para noticias, promociones y torneos, con imagen normalizada, programación por vigencia, edición y retiro auditado exclusivo de ADMIN.
 50. Pestaña móvil “Novedades” con detalle expandible, imágenes protegidas y recarga en tiempo real mediante `feed:actualizado`.
+51. Preinscripción móvil para publicaciones `TORNEO`, cancelación trazable y lista pública de nombres/avatares visible también en el POS; sin cupos, llaves ni inscripción competitiva formal.
 
 ## Persistencia local
 
@@ -69,14 +70,15 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 - `008_autenticacion_clientes_firebase.sql` agrega identidad Firebase, foto de perfil y refresh móvil rotatorio.
 - `009_pagos_mixtos_por_jugador.sql` conserva pagos históricos y agrega asignaciones por integrante, desglose efectivo/transferencia y pagos monetarios parciales de productos.
 - `010_feed_publicaciones.sql` agrega publicaciones aisladas por establecimiento, tipos, vigencia, imágenes, control de versión y retiro trazable.
+- `011_preinscripciones_torneos.sql` conserva preinscripciones activas/canceladas, valida publicación, usuario y establecimiento, y soporta la lista pública sin exponer correo.
 - El bootstrap local crea solo `App Billars` y el ADMIN técnico. No crea mesas, productos, sesiones ni transacciones ficticias.
 - PostgreSQL local es la autoridad operativa prevista; la sincronización cloud se implementará posteriormente mediante outbox/inbox e idempotencia.
 
 ## Validación ejecutada
 
-- Backend: 23 pruebas integradas aprobadas, incluidos feed aislado/auditado, pagos mixtos por integrante, liberación al saldar y protección de sesiones activas.
+- Backend: 24 pruebas integradas aprobadas, incluidas preinscripciones idempotentes, cancelación, aislamiento, vigencia y feed auditado.
 - Frontend: 36 pruebas aprobadas en 12 archivos.
-- Móvil: 4 pruebas de dominio/eventos, TypeScript estricto, lint y Expo Doctor 20/20 aprobados.
+- Móvil: 5 pruebas de dominio, eventos y API, TypeScript estricto, lint y Expo Doctor 20/20 aprobados.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.
 - Flujo comprobado contra PostgreSQL real: crear mesa temporal, abrir sesión programada, pausar, reanudar, extender, agregar/retirar jugador y detener.

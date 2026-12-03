@@ -4,15 +4,15 @@ import { findPublication, findPublicationImage } from '../models/publicaciones.j
 
 const EDITABLE_FIELDS = ['tipo', 'titulo', 'contenido', 'vigente_desde', 'vigente_hasta'];
 
-export async function listFeed(pool, tenantId, query, clock = () => new Date()) {
+export async function listFeed(pool, actor, query, clock = () => new Date()) {
   const now = clock();
   const { rows } = await pool.query(`SELECT p.*,u.nombre AS autor,au.nombre AS actualizado_por_nombre
     FROM publicaciones p JOIN usuarios u ON u.id=p.creado_por JOIN usuarios au ON au.id=p.actualizado_por
     WHERE p.establecimiento_id=$1 AND p.estado='PUBLICADA'
       AND p.vigente_desde<=$2 AND p.vigente_hasta>$2
     ORDER BY p.vigente_desde DESC,p.id DESC LIMIT $3 OFFSET $4`,
-  [tenantId, now, query.limite + 1, query.offset]);
-  return page(rows, query, now);
+  [actor.tenantId, now, query.limite + 1, query.offset]);
+  return page(pool, rows, query, now, actor.userId);
 }
 
 export async function listPublications(pool, tenantId, query, clock = () => new Date()) {
@@ -27,7 +27,72 @@ export async function listPublications(pool, tenantId, query, clock = () => new 
     FROM publicaciones p JOIN usuarios u ON u.id=p.creado_por JOIN usuarios au ON au.id=p.actualizado_por
     WHERE ${conditions.join(' AND ')} ORDER BY p.creado_en DESC,p.id DESC
     LIMIT $${values.length - 1} OFFSET $${values.length}`, values);
-  return page(rows, query, clock());
+  return page(pool, rows, query, clock(), null);
+}
+
+export async function registerTournament(pool, { actor, publicationId }, clock = () => new Date()) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const publication = await findPublication(client, publicationId, actor.tenantId, true);
+    const now = clock();
+    assert(publication.tipo === 'TORNEO', 409, 'NO_ES_TORNEO',
+      'La publicación seleccionada no corresponde a un torneo.');
+    assert(publication.estado === 'PUBLICADA' && new Date(publication.vigente_desde) <= now
+      && new Date(publication.vigente_hasta) > now, 409, 'TORNEO_NO_VIGENTE',
+      'El torneo no está disponible para preinscripciones.');
+    const { rows } = await client.query(`SELECT estado,preinscrito_en FROM torneo_preinscripciones
+      WHERE publicacion_id=$1 AND usuario_id=$2 FOR UPDATE`, [publicationId, actor.userId]);
+    if (rows[0]?.estado === 'ACTIVA') {
+      await client.query('COMMIT');
+      return { publicacion_id: publicationId, estado: 'ACTIVA',
+        preinscrito_en: new Date(rows[0].preinscrito_en).toISOString(), repetida: true };
+    }
+    if (rows[0]) {
+      await client.query(`UPDATE torneo_preinscripciones SET estado='ACTIVA',preinscrito_en=$1,
+        actualizado_en=$1,cancelado_en=NULL WHERE publicacion_id=$2 AND usuario_id=$3`,
+      [now, publicationId, actor.userId]);
+    } else {
+      await client.query(`INSERT INTO torneo_preinscripciones
+        (publicacion_id,establecimiento_id,usuario_id,estado,preinscrito_en,actualizado_en)
+        VALUES ($1,$2,$3,'ACTIVA',$4,$4)`, [publicationId, actor.tenantId, actor.userId, now]);
+    }
+    await audit(client, actor, 'TORNEO_PREINSCRIPCION_REGISTRADA', publicationId, {
+      publicacion_id: publicationId, preinscrito_en: now.toISOString(),
+    });
+    await enqueueFeedEvent(client, actor.tenantId, publicationId, 'PREINSCRIPCION_REGISTRADA', publication.version);
+    await client.query('COMMIT');
+    return { publicacion_id: publicationId, estado: 'ACTIVA', preinscrito_en: now.toISOString(), repetida: false };
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch { /* Conexión perdida. */ }
+    throw error;
+  } finally { client.release(); }
+}
+
+export async function cancelTournamentRegistration(pool, { actor, publicationId }, clock = () => new Date()) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const publication = await findPublication(client, publicationId, actor.tenantId, true);
+    assert(publication.tipo === 'TORNEO', 409, 'NO_ES_TORNEO',
+      'La publicación seleccionada no corresponde a un torneo.');
+    const { rows } = await client.query(`SELECT estado FROM torneo_preinscripciones
+      WHERE publicacion_id=$1 AND usuario_id=$2 FOR UPDATE`, [publicationId, actor.userId]);
+    assert(rows[0]?.estado === 'ACTIVA', 409, 'PREINSCRIPCION_NO_ACTIVA',
+      'No existe una preinscripción activa para cancelar.');
+    const now = clock();
+    await client.query(`UPDATE torneo_preinscripciones SET estado='CANCELADA',actualizado_en=$1,
+      cancelado_en=$1 WHERE publicacion_id=$2 AND usuario_id=$3`, [now, publicationId, actor.userId]);
+    await audit(client, actor, 'TORNEO_PREINSCRIPCION_CANCELADA', publicationId, {
+      publicacion_id: publicationId, cancelado_en: now.toISOString(),
+    });
+    await enqueueFeedEvent(client, actor.tenantId, publicationId, 'PREINSCRIPCION_CANCELADA', publication.version);
+    await client.query('COMMIT');
+    return { publicacion_id: publicationId, estado: 'CANCELADA', cancelado_en: now.toISOString() };
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch { /* Conexión perdida. */ }
+    throw error;
+  } finally { client.release(); }
 }
 
 export async function createPublication(pool, storage, { actor, input, image }, clock = () => new Date()) {
@@ -154,11 +219,38 @@ export async function readPublicationImage(pool, storage, publicationId, actor) 
   }
 }
 
-function page(rows, query, now) {
+async function page(pool, rows, query, now, currentUserId) {
+  const publications = rows.slice(0, query.limite).map((row) => snapshot(row, now));
+  const registrations = await tournamentRegistrations(pool, publications.map((item) => item.id));
+  for (const publication of publications) {
+    const publicationRegistrations = registrations.get(publication.id) ?? [];
+    publication.preinscripciones = publicationRegistrations.map((entry) => ({
+      nombre: entry.nombre, foto_url: entry.foto_url, preinscrito_en: entry.preinscrito_en,
+    }));
+    publication.total_preinscritos = publicationRegistrations.length;
+    publication.usuario_preinscrito = Boolean(currentUserId
+      && publicationRegistrations.some((entry) => entry.usuario_id === currentUserId));
+  }
   return {
-    publicaciones: rows.slice(0, query.limite).map((row) => snapshot(row, now)),
+    publicaciones: publications,
     paginacion: { limite: query.limite, offset: query.offset, hay_mas: rows.length > query.limite },
   };
+}
+
+async function tournamentRegistrations(pool, publicationIds) {
+  if (!publicationIds.length) return new Map();
+  const { rows } = await pool.query(`SELECT t.publicacion_id,t.usuario_id,u.nombre,u.foto_url,t.preinscrito_en
+    FROM torneo_preinscripciones t JOIN usuarios u ON u.id=t.usuario_id
+    WHERE t.publicacion_id=ANY($1::uuid[]) AND t.estado='ACTIVA' AND u.activo=TRUE
+    ORDER BY t.preinscrito_en,t.usuario_id`, [publicationIds]);
+  const result = new Map();
+  for (const row of rows) {
+    const current = result.get(row.publicacion_id) ?? [];
+    current.push({ usuario_id: row.usuario_id, nombre: row.nombre, foto_url: row.foto_url,
+      preinscrito_en: new Date(row.preinscrito_en).toISOString() });
+    result.set(row.publicacion_id, current);
+  }
+  return result;
 }
 
 function snapshot(row, now = new Date()) {

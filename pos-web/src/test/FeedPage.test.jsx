@@ -8,6 +8,10 @@ const publication = {
   contenido: 'Sábado a las 19:00', imagen_url: null, estado: 'PUBLICADA', vigente: true,
   vigente_desde: '2026-11-26T00:00:00.000Z', vigente_hasta: '2030-01-01T00:00:00.000Z',
   autor: 'Cajero', actualizado_por: 'Cajero', version: 1, motivo_retiro: null,
+  total_preinscritos: 2, usuario_preinscrito: false, preinscripciones: [
+    { nombre: 'Ana Jugadora', foto_url: 'https://example.com/ana.png', preinscrito_en: '2026-11-27T10:00:00.000Z' },
+    { nombre: 'Luis Competidor', foto_url: null, preinscrito_en: '2026-11-27T11:00:00.000Z' },
+  ],
 };
 
 describe('FeedPage', () => {
@@ -37,6 +41,9 @@ describe('FeedPage', () => {
     expect(screen.getByAltText('Vista previa de la publicación')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Publicar en el feed' }));
     expect(await screen.findByRole('heading', { name: 'Torneo relámpago' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Preinscritos' })).toBeInTheDocument();
+    expect(screen.getByText('Ana Jugadora')).toBeInTheDocument();
+    expect(screen.getByText('Luis Competidor')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Retirar' })).not.toBeInTheDocument();
   });
 

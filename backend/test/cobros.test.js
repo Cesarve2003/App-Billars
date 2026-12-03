@@ -43,6 +43,7 @@ const migrationPaths = [
   '008_autenticacion_clientes_firebase.sql',
   '009_pagos_mixtos_por_jugador.sql',
   '010_feed_publicaciones.sql',
+  '011_preinscripciones_torneos.sql',
 ].map((name) =>
   join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'db', 'migrations', name));
 
@@ -704,6 +705,122 @@ test('ADMIN y CAJERO administran un feed vigente, aislado y auditado para client
     WHERE evento='feed:actualizado' ORDER BY creado_en,id`);
   assert.equal(events.rows.length, 3);
   assert.deepEqual(events.rows[0].payload.destinatarios_usuario_ids.sort(), [ids.client, ids.otherClient].sort());
+});
+
+test('clientes preinscriben torneos una sola vez y la lista pública conserva el historial', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const cashierToken = token(ids.cashier, ids.tenant, 'CAJERO');
+  const adminToken = token();
+  const clientToken = token(ids.client, ids.tenant, 'CLIENTE');
+  const otherClientToken = token(ids.otherClient, ids.tenant, 'CLIENTE');
+  const foreignClientId = '20000000-0000-4000-8000-000000000006';
+  await context.db.query(`INSERT INTO usuarios (id,nombre) VALUES ($1,'Cliente externo')`, [foreignClientId]);
+  await context.db.query(`INSERT INTO usuarios_establecimientos (usuario_id,establecimiento_id,rol)
+    VALUES ($1,$2,'CLIENTE')`, [foreignClientId, ids.otherTenant]);
+  await context.db.query(`UPDATE usuarios SET correo='cliente@app.local',foto_url='https://example.com/cliente.png'
+    WHERE id=$1`, [ids.client]);
+
+  const created = await request(context.app).post('/api/publicaciones')
+    .set('Authorization', `Bearer ${cashierToken}`)
+    .field('publicacion', JSON.stringify({
+      tipo: 'TORNEO', titulo: 'Torneo con preinscripción', contenido: 'Participación abierta.',
+      vigente_desde: '2026-01-01T00:00:00.000Z', vigente_hasta: '2030-01-01T00:00:00.000Z',
+    })).expect(201);
+  const publication = created.body.publicacion;
+  const endpoint = `/api/feed/publicaciones/${publication.id}/preinscripcion`;
+
+  const first = await request(context.app).post(endpoint)
+    .set('Authorization', `Bearer ${clientToken}`).expect(201);
+  assert.equal(first.body.preinscripcion.estado, 'ACTIVA');
+  assert.equal(first.body.preinscripcion.repetida, false);
+  const repeated = await request(context.app).post(endpoint)
+    .set('Authorization', `Bearer ${clientToken}`).expect(200);
+  assert.equal(repeated.body.preinscripcion.repetida, true);
+  assert.equal(repeated.body.preinscripcion.preinscrito_en, first.body.preinscripcion.preinscrito_en);
+  await request(context.app).post(endpoint)
+    .set('Authorization', `Bearer ${otherClientToken}`).expect(201);
+
+  const clientFeed = await request(context.app).get('/api/feed/publicaciones')
+    .set('Authorization', `Bearer ${clientToken}`).expect(200);
+  const tournament = clientFeed.body.publicaciones[0];
+  assert.equal(tournament.total_preinscritos, 2);
+  assert.equal(tournament.usuario_preinscrito, true);
+  assert.deepEqual(tournament.preinscripciones.map((entry) => entry.nombre).sort(), ['Cliente', 'Otro cliente']);
+  const ownEntry = tournament.preinscripciones.find((entry) => entry.nombre === 'Cliente');
+  assert.equal(ownEntry.foto_url, 'https://example.com/cliente.png');
+  assert.equal(Object.hasOwn(ownEntry, 'correo'), false);
+  assert.equal(Object.hasOwn(ownEntry, 'usuario_id'), false);
+
+  const staffList = await request(context.app).get('/api/publicaciones?limite=20&offset=0&estado=TODAS')
+    .set('Authorization', `Bearer ${cashierToken}`).expect(200);
+  assert.equal(staffList.body.publicaciones[0].total_preinscritos, 2);
+  assert.equal(staffList.body.publicaciones[0].usuario_preinscrito, false);
+  await request(context.app).post(endpoint)
+    .set('Authorization', `Bearer ${adminToken}`).expect(403);
+  await request(context.app).post(endpoint)
+    .set('Authorization', `Bearer ${token(foreignClientId, ids.otherTenant, 'CLIENTE')}`)
+    .expect(404).expect(({ body }) => assert.equal(body.error.code, 'PUBLICACION_NO_ENCONTRADA'));
+
+  await request(context.app).delete(endpoint)
+    .set('Authorization', `Bearer ${clientToken}`).expect(200)
+    .expect(({ body }) => assert.equal(body.preinscripcion.estado, 'CANCELADA'));
+  await request(context.app).delete(endpoint)
+    .set('Authorization', `Bearer ${clientToken}`).expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'PREINSCRIPCION_NO_ACTIVA'));
+  const afterCancellation = await request(context.app).get('/api/feed/publicaciones')
+    .set('Authorization', `Bearer ${clientToken}`).expect(200);
+  assert.equal(afterCancellation.body.publicaciones[0].total_preinscritos, 1);
+  assert.equal(afterCancellation.body.publicaciones[0].usuario_preinscrito, false);
+  assert.equal(afterCancellation.body.publicaciones[0].preinscripciones[0].nombre, 'Otro cliente');
+
+  const news = await request(context.app).post('/api/publicaciones')
+    .set('Authorization', `Bearer ${cashierToken}`)
+    .field('publicacion', JSON.stringify({
+      tipo: 'NOTICIA', titulo: 'Noticia sin registro', contenido: 'Contenido informativo.',
+      vigente_desde: '2026-01-01T00:00:00.000Z', vigente_hasta: '2030-01-01T00:00:00.000Z',
+    })).expect(201);
+  await request(context.app).post(`/api/feed/publicaciones/${news.body.publicacion.id}/preinscripcion`)
+    .set('Authorization', `Bearer ${clientToken}`).expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'NO_ES_TORNEO'));
+
+  const expired = await request(context.app).post('/api/publicaciones')
+    .set('Authorization', `Bearer ${cashierToken}`)
+    .field('publicacion', JSON.stringify({
+      tipo: 'TORNEO', titulo: 'Torneo finalizado', contenido: 'Ya no recibe participantes.',
+      vigente_desde: '2020-01-01T00:00:00.000Z', vigente_hasta: '2021-01-01T00:00:00.000Z',
+    })).expect(201);
+  await request(context.app).post(`/api/feed/publicaciones/${expired.body.publicacion.id}/preinscripcion`)
+    .set('Authorization', `Bearer ${clientToken}`).expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'TORNEO_NO_VIGENTE'));
+
+  await request(context.app).post(`/api/publicaciones/${publication.id}/retirar`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ version: publication.version, motivo: 'Torneo retirado por organización' }).expect(200);
+  await request(context.app).post(endpoint)
+    .set('Authorization', `Bearer ${clientToken}`).expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'TORNEO_NO_VIGENTE'));
+  const retained = await request(context.app).get('/api/publicaciones?limite=20&offset=0&estado=RETIRADA')
+    .set('Authorization', `Bearer ${adminToken}`).expect(200);
+  assert.equal(retained.body.publicaciones[0].total_preinscritos, 1);
+  assert.equal(retained.body.publicaciones[0].preinscripciones[0].nombre, 'Otro cliente');
+
+  const rows = await context.db.query(`SELECT usuario_id,estado,cancelado_en
+    FROM torneo_preinscripciones WHERE publicacion_id=$1 ORDER BY usuario_id`, [publication.id]);
+  assert.equal(rows.rows.length, 2);
+  assert.equal(rows.rows.find((row) => row.usuario_id === ids.client).estado, 'CANCELADA');
+  assert.ok(rows.rows.find((row) => row.usuario_id === ids.client).cancelado_en);
+  const audit = await context.db.query(`SELECT accion FROM auditoria WHERE entidad_id=$1
+    AND accion LIKE 'TORNEO_PREINSCRIPCION_%' ORDER BY creado_en,id`, [publication.id]);
+  assert.deepEqual(audit.rows.map((row) => row.accion).sort(), [
+    'TORNEO_PREINSCRIPCION_CANCELADA',
+    'TORNEO_PREINSCRIPCION_REGISTRADA',
+    'TORNEO_PREINSCRIPCION_REGISTRADA',
+  ]);
+  const events = await context.db.query(`SELECT payload->>'cambio' AS cambio FROM eventos_pendientes
+    WHERE evento='feed:actualizado' AND payload->>'publicacion_id'=$1`, [publication.id]);
+  assert.equal(events.rows.filter((row) => row.cambio === 'PREINSCRIPCION_REGISTRADA').length, 2);
+  assert.equal(events.rows.filter((row) => row.cambio === 'PREINSCRIPCION_CANCELADA').length, 1);
 });
 
 test('registra consumo, stock y Kardex en una sola transacción', async (t) => {

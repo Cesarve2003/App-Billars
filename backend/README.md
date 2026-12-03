@@ -94,13 +94,15 @@ La publicación `cuenta:actualizada` usa un outbox PostgreSQL que se procesa des
 ### Feed de publicaciones
 
 - `GET /api/feed/publicaciones`: feed vigente para cualquier usuario autenticado del establecimiento.
+- `POST /api/feed/publicaciones/:publicationId/preinscripcion`: registra de forma idempotente la preinscripción del CLIENTE autenticado.
+- `DELETE /api/feed/publicaciones/:publicationId/preinscripcion`: cancela su preinscripción activa sin eliminar el historial.
 - `GET /api/publicaciones`: administración para ADMIN/CAJERO, incluyendo programadas, expiradas y retiradas.
 - `POST /api/publicaciones`: crea noticias, promociones o torneos mediante multipart (`publicacion` e `imagen` opcional).
 - `PATCH /api/publicaciones/:publicationId`: edición con control de versión y reemplazo opcional de imagen.
 - `POST /api/publicaciones/:publicationId/retirar`: retiro auditado, exclusivo de ADMIN y con motivo obligatorio.
 - `GET /api/publicaciones/:publicationId/imagen`: imagen protegida y aislada por establecimiento.
 
-Las publicaciones usan una vigencia inicial/final. El cliente solo recibe contenido `PUBLICADA` dentro de esa vigencia; las expiradas o retiradas se conservan para administración y auditoría. Cada cambio genera `feed:actualizado` mediante el outbox. Torneos v1 son únicamente informativos, sin inscripciones ni llaves.
+Las publicaciones usan una vigencia inicial/final. El cliente solo recibe contenido `PUBLICADA` dentro de esa vigencia; las expiradas o retiradas se conservan para administración y auditoría. Los torneos vigentes admiten preinscripción de CLIENTES y publican en la misma tarjeta únicamente nombre, avatar y fecha de los participantes. ADMIN y CAJERO ven esa lista desde el POS. No existen todavía cupos, inscripción formal, llaves ni gestión competitiva. Cada alta, cancelación o cambio del feed genera `feed:actualizado` mediante el outbox.
 
 ### Historiales
 

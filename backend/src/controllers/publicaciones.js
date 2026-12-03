@@ -1,7 +1,8 @@
 import { AppError, assert } from '../errors.js';
 import { normalizePublicationImage } from '../services/imagenes.js';
 import {
-  createPublication, listFeed, listPublications, readPublicationImage, updatePublication, withdrawPublication,
+  cancelTournamentRegistration, createPublication, listFeed, listPublications, readPublicationImage,
+  registerTournament, updatePublication, withdrawPublication,
 } from '../services/publicaciones.js';
 import { createPublicationSchema, updatePublicationSchema } from '../validators/publicaciones.js';
 
@@ -16,7 +17,16 @@ function parseMultipart(value, schema) {
 
 export function createPublicationController({ pool, storage, maxReceiptBytes }) {
   return {
-    feed: async (req, res) => res.json(await listFeed(pool, req.actor.tenantId, req.validatedQuery)),
+    feed: async (req, res) => res.json(await listFeed(pool, req.actor, req.validatedQuery)),
+    registerTournament: async (req, res) => {
+      const registration = await registerTournament(pool, {
+        actor: req.actor, publicationId: req.params.publicationId,
+      });
+      res.status(registration.repetida ? 200 : 201).json({ preinscripcion: registration });
+    },
+    cancelTournamentRegistration: async (req, res) => res.json({ preinscripcion: await cancelTournamentRegistration(pool, {
+      actor: req.actor, publicationId: req.params.publicationId,
+    }) }),
     list: async (req, res) => res.json(await listPublications(pool, req.actor.tenantId, req.validatedQuery)),
     create: async (req, res) => {
       const input = parseMultipart(req.body.publicacion, createPublicationSchema);

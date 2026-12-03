@@ -123,6 +123,7 @@ export default function FeedPage({ token, role, refreshKey = 0 }) {
           <div className="feed-card-heading"><span className={`feed-type feed-type-${publication.tipo.toLowerCase()}`}>{typeNames[publication.tipo]}</span>
             <span className={`status ${publication.vigente ? 'status-live' : ''}`}>{publication.estado === 'RETIRADA' ? 'RETIRADA' : publication.vigente ? 'VISIBLE' : new Date(publication.vigente_desde) > new Date() ? 'PROGRAMADA' : 'EXPIRADA'}</span></div>
           <h3>{publication.titulo}</h3><p>{publication.contenido}</p>
+          {publication.tipo === 'TORNEO' && <TournamentParticipants publication={publication} />}
           <small>Vigencia: {formatDate(publication.vigente_desde)} — {formatDate(publication.vigente_hasta)}</small>
           <small>Autor: {publication.autor} · versión {publication.version}</small>
           {publication.motivo_retiro && <p className="feed-withdrawn">Retirada: {publication.motivo_retiro}</p>}
@@ -139,6 +140,20 @@ export default function FeedPage({ token, role, refreshKey = 0 }) {
         <button className="secondary-button" type="button" onClick={() => setWithdraw(null)}>Cancelar</button></div>
     </form>}
   </div>;
+}
+
+function TournamentParticipants({ publication }) {
+  const participants = publication.preinscripciones ?? [];
+  return <section className="tournament-participants">
+    <div className="tournament-participants-heading"><h4>Preinscritos</h4>
+      <span>{publication.total_preinscritos ?? participants.length}</span></div>
+    {participants.length ? <ul>{participants.map((participant) => <li
+      key={`${participant.nombre}-${participant.preinscrito_en}`}>
+      {participant.foto_url ? <img src={participant.foto_url} alt="" referrerPolicy="no-referrer" />
+        : <span className="participant-avatar">{initials(participant.nombre)}</span>}
+      <span><strong>{participant.nombre}</strong><small>{formatDate(participant.preinscrito_en)}</small></span>
+    </li>)}</ul> : <p className="feed-no-participants">Todavía no hay clientes preinscritos.</p>}
+  </section>;
 }
 
 function LocalPreview({ file }) {
@@ -168,4 +183,5 @@ function toLocalInput(date) {
   return new Date(date.getTime() - offset).toISOString().slice(0, 16);
 }
 const formatDate = (value) => new Intl.DateTimeFormat('es-EC', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 const normalizeError = (error, fallback) => error instanceof ApiError ? error : new ApiError(0, 'ERROR_INESPERADO', fallback);
