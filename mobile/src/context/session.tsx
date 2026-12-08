@@ -2,6 +2,9 @@ import { createContext, type PropsWithChildren, use, useEffect, useMemo, useStat
 import { refreshTokenStore } from '@/lib/token-store';
 import { logoutClientSession, refreshClientSession } from '@/lib/api';
 import { signOutIdentityProviders } from '@/lib/client-auth';
+import {
+  deactivateCurrentPushDevice, listenForPushTokenChanges, synchronizePushDevice,
+} from '@/lib/notifications';
 import type { ClientSessionResponse, ClientUser } from '@/types';
 
 type Session = { accessToken: string; usuario: ClientUser };
@@ -39,6 +42,13 @@ export function SessionProvider({ children }: PropsWithChildren) {
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    if (!session?.accessToken) return undefined;
+    void synchronizePushDevice(session.accessToken).catch(() => undefined);
+    const subscription = listenForPushTokenChanges(session.accessToken);
+    return () => subscription.remove();
+  }, [session?.accessToken]);
+
   const value = useMemo<SessionContextValue>(() => ({
     session, loading, hasStoredCredential,
     completeAuthentication: async (response) => {
@@ -48,10 +58,12 @@ export function SessionProvider({ children }: PropsWithChildren) {
     },
     signOut: async () => {
       const refreshToken = await refreshTokenStore.read();
+      const accessToken = session?.accessToken;
       await refreshTokenStore.clear();
       setHasStoredCredential(false);
       setSession(null);
       await Promise.allSettled([
+        accessToken ? deactivateCurrentPushDevice(accessToken) : Promise.resolve(),
         refreshToken ? logoutClientSession(refreshToken) : Promise.resolve(),
         signOutIdentityProviders(),
       ]);

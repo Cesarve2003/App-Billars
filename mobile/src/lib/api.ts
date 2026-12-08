@@ -105,3 +105,21 @@ export function reportChatMessage(accessToken: string, messageId: string, motivo
     `/api/chat/mensajes/${encodeURIComponent(messageId)}/reportar`, accessToken, undefined, 'POST', { motivo },
   );
 }
+
+export function registerNotificationDevice(accessToken: string, input: {
+  token: string;
+  proveedor: 'FCM';
+  plataforma: 'ANDROID';
+  dispositivo_id?: string | null;
+  app_version?: string | null;
+}) {
+  return requestJson<{ dispositivo: { id: string; activo: boolean } }>(
+    '/api/notificaciones/dispositivos', accessToken, undefined, 'POST', input,
+  );
+}
+
+export function deactivateNotificationDevice(accessToken: string, token: string) {
+  return requestJson<{ dispositivo: { id: string | null; activo: false } }>(
+    '/api/notificaciones/dispositivos/desactivar', accessToken, undefined, 'POST', { token },
+  );
+}

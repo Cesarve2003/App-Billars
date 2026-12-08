@@ -135,6 +135,17 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .alert-success { color: var(--success); background: rgba(0, 230, 118, .08); border: 1px solid #276143; }
 .alert-info { color: var(--info); background: rgba(0, 191, 255, .08); border: 1px solid #28576a; }
 .page-alert { margin: 0 0 24px; }
+.time-alert-banner { position: sticky; top: 0; z-index: 30; display: flex; align-items: center;
+  justify-content: space-between; gap: 18px; padding: 14px clamp(18px, 4vw, 58px); color: #1b1200;
+  background: #f5c451; border-bottom: 3px solid #fff1bd; box-shadow: 0 10px 30px rgba(0, 0, 0, .34); }
+.time-alert-banner > div { display: flex; align-items: center; gap: 12px; }
+.time-alert-banner strong, .time-alert-banner small { display: block; }
+.time-alert-banner strong { font-size: 1rem; }
+.time-alert-banner small { margin-top: 2px; color: #4f3908; }
+.time-alert-icon { display: grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px;
+  border-radius: 50%; color: #f5c451; background: #1b1200; font-size: 1.2rem; font-weight: 900; }
+.time-alert-banner button { flex: 0 0 auto; margin: 0; padding: 9px 16px; color: #f5c451;
+  background: #1b1200; border: 1px solid #1b1200; border-radius: 9px; font-weight: 900; }
 .link-button { padding: 0; border: 0; background: transparent; color: inherit; text-decoration: underline; font-weight: 800; }
 .upload-status { display: grid; gap: 7px; margin: 12px 0; color: var(--muted); font-size: .85rem; }
 .upload-status progress { width: 100%; accent-color: var(--gold); }

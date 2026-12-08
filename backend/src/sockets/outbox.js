@@ -12,7 +12,8 @@ export async function dispatchOutboxOnce(pool, io, batchSize = 50) {
     for (const row of rows) {
       const payload = typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload;
       let target = io.to(`establecimiento:${row.establecimiento_id}`);
-      if (['cuenta:actualizada', 'mesas:actualizadas'].includes(row.evento) && payload.sesion_id) {
+      if (['cuenta:actualizada', 'mesas:actualizadas', 'sesion:alerta-dos-minutos'].includes(row.evento)
+        && payload.sesion_id) {
         target = target.to(`sesion:${payload.sesion_id}`);
       }
       for (const userId of payload.destinatarios_usuario_ids ?? []) {

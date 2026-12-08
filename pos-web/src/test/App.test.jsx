@@ -24,6 +24,7 @@ describe('App', () => {
         ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }),
         json: async () => ({ mesas: [] }),
       };
+      if (url.includes('/notificaciones/alertas-pos')) return jsonResponse({ alertas: [] });
       return {
         ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }),
         json: async () => ({ cuenta: account }),
@@ -66,6 +67,7 @@ describe('App', () => {
         establecimiento: 'App Billars', requiere_cambio_password: false,
       } });
       if (url.includes('/mesas/estado')) return jsonResponse({ mesas: [] });
+      if (url.includes('/notificaciones/alertas-pos')) return jsonResponse({ alertas: [] });
       if (url.includes(`/sesiones/${account.sesion_id}/cuenta`)) return jsonResponse({ cuenta: account });
       throw new Error(`URL inesperada: ${url}`);
     });
@@ -82,6 +84,36 @@ describe('App', () => {
     await screen.findByRole('heading', { name: 'Mesa 4' });
     realtime.emit('cuenta:actualizada', { sesion_id: account.sesion_id });
     await waitFor(() => expect(callsTo(fetchMock, `/sesiones/${account.sesion_id}/cuenta`)).toBe(2));
+  });
+
+  it('mantiene visible la alerta de dos minutos hasta que el cajero la reconoce', async () => {
+    const realtime = createRealtimeHarness();
+    const alertId = '90000000-0000-4000-8000-000000000001';
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      if (url.includes('/auth/refresh')) return jsonResponse({ access_token: 'jwt-alerta', usuario: {
+        id: 'user-live', nombre: 'Cajero', correo: 'cajero@app.local', rol: 'CAJERO',
+        establecimiento: 'App Billars', requiere_cambio_password: false,
+      } });
+      if (url.endsWith('/notificaciones/alertas-pos')) return jsonResponse({ alertas: [] });
+      if (url.includes(`/notificaciones/alertas-pos/${alertId}/reconocer`) && options.method === 'POST') {
+        return jsonResponse({ alerta: { id: alertId } });
+      }
+      if (url.includes('/mesas/estado')) return jsonResponse({ mesas: [] });
+      if (url.includes('/clientes')) return jsonResponse({ clientes: [] });
+      throw new Error(`URL inesperada: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(<App socketFactory={realtime.factory} />);
+    expect(await screen.findByText('0 mesas activas')).toBeInTheDocument();
+    realtime.emit('sesion:alerta-dos-minutos', {
+      alerta_id: alertId, sesion_id: 'sesion-alerta', numero_mesa: 7, segundos_restantes: 120,
+    });
+    expect(await screen.findByText('Quedan 2 minutos en Mesa 7')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Entendido' }));
+    await waitFor(() => expect(screen.queryByText('Quedan 2 minutos en Mesa 7')).not.toBeInTheDocument());
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining(`/${alertId}/reconocer`),
+      expect.objectContaining({ method: 'POST' }));
   });
 });
 

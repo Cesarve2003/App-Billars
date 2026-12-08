@@ -265,6 +265,16 @@ export async function resolveChatReport(token, reportId, input) {
   })).reporte;
 }
 
+export async function getPendingTimeAlerts(token) {
+  return (await authorizedJson('/api/notificaciones/alertas-pos', token))?.alertas ?? [];
+}
+
+export async function acknowledgeTimeAlert(token, alertId) {
+  return (await authorizedJson(`/api/notificaciones/alertas-pos/${encodeURIComponent(alertId)}/reconocer`, token, {
+    method: 'POST', body: JSON.stringify({}),
+  }))?.alerta;
+}
+
 async function publicationMultipart(path, token, method, input, image) {
   const formData = new FormData();
   formData.append('publicacion', JSON.stringify(input));

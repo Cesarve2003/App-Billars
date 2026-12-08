@@ -11,6 +11,7 @@ Aplicación del cliente construida con Expo SDK 58, React Native y Expo Router.
 - Jugadores, consumos, saldo y pre-factura.
 - Historial personal de sesiones.
 - Socket.io para cambios de mesa, cuenta y pagos.
+- Registro seguro del token nativo FCM, canal Android de alta prioridad y alerta sonora al restar dos minutos.
 
 ## Configuración local
 
@@ -27,7 +28,7 @@ Configure `EXPO_PUBLIC_API_URL` según el dispositivo:
 
 La API debe escuchar en una interfaz accesible desde el dispositivo para pruebas LAN. No coloque secretos en variables `EXPO_PUBLIC_*`.
 
-Las variables `EXPO_PUBLIC_FIREBASE_*` son identificadores públicos de la aplicación Firebase. Nunca coloque una cuenta de servicio o clave privada en la aplicación móvil.
+Las variables `EXPO_PUBLIC_FIREBASE_*` y `google-services.json` contienen configuración pública de la aplicación Firebase. Nunca coloque una cuenta de servicio o clave privada en la aplicación móvil. Para Expo Build, `GOOGLE_SERVICES_JSON` debe ser una variable de archivo que apunte a `google-services.json`; `app.config.js` usa ese archivo y conserva el fallback local ignorado por Git.
 
 ## Validación
 
@@ -38,9 +39,9 @@ npx expo-doctor
 npx expo export --platform android
 ```
 
-## Google Sign-In y development build
+## Google Sign-In, FCM y development build
 
-Correo/contraseña, verificación y recuperación funcionan con Firebase JS SDK dentro de Expo Go. Google Sign-In usa `react-native-nitro-google-signin`, Android Credential Manager y una development build; no se simula dentro de Expo Go.
+Correo/contraseña, verificación y recuperación funcionan con Firebase JS SDK dentro de Expo Go. Google Sign-In usa `react-native-nitro-google-signin` y Android Credential Manager. Las notificaciones usan `expo-notifications` y `getDevicePushTokenAsync()` para entregar el token FCM al backend. Ambos flujos requieren una development build y no se validan dentro de Expo Go.
 
 El proyecto EAS es `@cesar20/app-billars-cliente`. `google-services.json` se mantiene fuera de Git y se carga en EAS como la variable de archivo secreta `GOOGLE_SERVICES_JSON`.
 
@@ -48,7 +49,7 @@ El proyecto EAS es `@cesar20/app-billars-cliente`. `google-services.json` se man
 # Expo Go, solo para probar funciones sin módulos nativos
 npm run start:go
 
-# Development build instalada, incluye Google Sign-In
+# Development build instalada, incluye Google Sign-In y notificaciones FCM
 npm run start:dev-client
 
 # Crear APK de desarrollo en EAS

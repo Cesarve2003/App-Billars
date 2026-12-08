@@ -56,3 +56,29 @@ test('envía mensajes y reportes autenticados al chat', async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test('registra y desactiva el token FCM del dispositivo autenticado', async () => {
+  process.env.EXPO_PUBLIC_API_URL = 'https://api.app-billars.test';
+  const calls: { url: string; body?: string }[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    calls.push({ url: String(input), body: init?.body as string | undefined });
+    return new Response(JSON.stringify({ dispositivo: { id: 'device-1', activo: calls.length === 1 } }), {
+      status: calls.length === 1 ? 201 : 200, headers: { 'content-type': 'application/json' },
+    });
+  };
+  try {
+    const { deactivateNotificationDevice, registerNotificationDevice } = await import('./api');
+    const token = `fcm-${'a'.repeat(80)}`;
+    await registerNotificationDevice('jwt-cliente', {
+      token, proveedor: 'FCM', plataforma: 'ANDROID', app_version: '1.0.0',
+    });
+    await deactivateNotificationDevice('jwt-cliente', token);
+    assert.ok(calls[0].url.endsWith('/api/notificaciones/dispositivos'));
+    assert.deepEqual(JSON.parse(calls[0].body ?? '{}'), {
+      token, proveedor: 'FCM', plataforma: 'ANDROID', app_version: '1.0.0',
+    });
+    assert.ok(calls[1].url.endsWith('/api/notificaciones/dispositivos/desactivar'));
+    assert.deepEqual(JSON.parse(calls[1].body ?? '{}'), { token });
+  } finally { globalThis.fetch = originalFetch; }
+});

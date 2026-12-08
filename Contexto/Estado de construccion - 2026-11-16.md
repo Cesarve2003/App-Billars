@@ -58,6 +58,9 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 50. Pestaña móvil “Novedades” con detalle expandible, imágenes protegidas y recarga en tiempo real mediante `feed:actualizado`.
 51. Preinscripción móvil para publicaciones `TORNEO`, cancelación trazable y lista pública de nombres/avatares visible también en el POS; sin cupos, llaves ni inscripción competitiva formal.
 52. Chat global de texto por establecimiento con historial de 90 días, avatares, actualización Socket.io, reportes y moderación ADMIN para fijar, retirar y silenciar.
+53. Registro y renovación de tokens FCM Android por cliente autenticado, con desactivación al cerrar sesión y aislamiento por establecimiento.
+54. Dispatcher idempotente de alertas a los 120 segundos, entregas con reintentos/fallos registrados y desactivación automática de tokens inválidos.
+55. Alerta persistente visual/sonora en el POS y transición automática de sesiones programadas a `AGOTADA` sin liberar la mesa.
 
 ## Persistencia local
 
@@ -73,14 +76,15 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 - `010_feed_publicaciones.sql` agrega publicaciones aisladas por establecimiento, tipos, vigencia, imágenes, control de versión y retiro trazable.
 - `011_preinscripciones_torneos.sql` conserva preinscripciones activas/canceladas, valida publicación, usuario y establecimiento, y soporta la lista pública sin exponer correo.
 - `012_chat_global.sql` agrega mensajes, silencios temporales y reportes con aislamiento relacional por establecimiento.
+- `013_notificaciones_tiempo.sql` agrega dispositivos, alertas únicas por sesión y entregas FCM trazables por dispositivo.
 - El bootstrap local crea solo `App Billars` y el ADMIN técnico. No crea mesas, productos, sesiones ni transacciones ficticias.
 - PostgreSQL local es la autoridad operativa prevista; la sincronización cloud se implementará posteriormente mediante outbox/inbox e idempotencia.
 
 ## Validación ejecutada
 
-- Backend: 25 pruebas integradas aprobadas, incluido chat aislado, reportes, silencios y moderación auditada.
-- Frontend: 37 pruebas aprobadas en 13 archivos.
-- Móvil: 6 pruebas de dominio, eventos y API, TypeScript estricto, lint y Expo Doctor 20/20 aprobados.
+- Backend: 26 pruebas integradas aprobadas, incluida la alerta idempotente, reintento FCM y persistencia de `AGOTADA`.
+- Frontend: 38 pruebas aprobadas en 13 archivos, incluido reconocimiento persistente de la alerta POS.
+- Móvil: 7 pruebas de dominio, eventos y API, TypeScript estricto, lint y Expo Doctor 20/20 aprobados.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.
 - Flujo comprobado contra PostgreSQL real: crear mesa temporal, abrir sesión programada, pausar, reanudar, extender, agregar/retirar jugador y detener.
@@ -90,16 +94,17 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 - Caja real: fondo de 1000 centavos, retiro de 200, esperado 800, contado 750 y diferencia -50; registros temporales eliminados después.
 - Comanda real: salida de 2 unidades redujo stock de 3 a 1; la corrección lo restauró a 3 y retiró el consumo de la cuenta. Datos temporales eliminados.
 - Mesa 2 reconciliada de forma auditada: saldo cero confirmado, sesión finalizada, mesa liberada y acción `SESION_SALDADA_RECONCILIADA` persistida sin modificar sus pagos históricos.
+- Flujo de notificaciones comprobado en PostgreSQL real con datos temporales: alerta única a 120 segundos, entrega simulada `ENVIADA` y transición persistida a `AGOTADA`; todos los registros de prueba fueron eliminados.
 
 ## Pendiente inmediato
 
 1. Instalar la development build definitiva y probar Google Sign-In en un dispositivo Android.
 2. Probar asignación de mesa con una identidad CLIENTE real.
-3. Notificaciones FCM.
+3. Instalar la nueva development build y validar permiso, token y recepción FCM en un Android físico.
 4. Imágenes dentro del chat y validación visual entre dos clientes reales.
 
 ## Riesgos y límites conocidos
 
-- El estado `AGOTADA` se calcula al consultar la sesión; aún falta un proceso/evento en tiempo real que persista y emita la transición automáticamente.
+- FCM está implementado y probado con transporte simulado; la recepción final aún requiere credenciales Firebase Admin válidas, la nueva development build y un dispositivo Android físico.
 - El acceso por correo usa Firebase real; Google permanece deshabilitado en Expo Go porque requiere una development build nativa.
 - Supabase, Render y router físico aún no están configurados; GitHub remoto ya está publicado y Firebase/Android siguen configurados para desarrollo, no para producción.

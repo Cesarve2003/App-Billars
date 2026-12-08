@@ -34,6 +34,7 @@ Socket.io autentica cada conexión con el access token y asigna salas por establ
 - `mesas:actualizadas`: apertura, pausa, reanudación, extensión, cambio de modalidad, jugadores, detención y cancelación.
 - `cuenta:actualizada`: consumos, correcciones, ajustes del tiempo y pagos.
 - `pago:exitoso`: confirmación dirigida a los usuarios vinculados al pago.
+- `sesion:alerta-dos-minutos`: alerta idempotente para POS y clientes vinculados.
 
 ## API POS
 
@@ -55,6 +56,8 @@ Las rutas POS requieren `Authorization: Bearer <JWT>` de un `ADMIN` o `CAJERO` a
 - `POST /api/sesiones/:sessionId/consumos/:consumptionId/anular`
 
 Las sesiones admiten modalidad `LIBRE` o `PROGRAMADA`, entre 1 y 4 jugadores activos, pausa no facturable y tarifa histórica congelada al abrir. Cada cambio de modalidad cierra el segmento anterior y abre uno nuevo sin recalcular el pasado. Al agotarse una sesión programada, el cálculo deja de crecer sin liberar la mesa. Una apertura solo puede cancelarse si no tiene consumos ni pagos.
+
+Un dispatcher revisa las sesiones programadas activas, crea una sola alerta al entrar en el intervalo de 120 segundos y persiste automáticamente `AGOTADA` al llegar a cero. El aviso POS se conserva hasta que ADMIN o CAJERO lo reconoce. La mesa permanece ocupada y la cuenta continúa disponible para extensión, consumos o cobro.
 
 Corregir un consumo exige motivo, lo retira de la cuenta y repone siempre su cantidad mediante un movimiento compensatorio en Kardex. Los consumos con unidades pagadas no se anulan y requieren el futuro flujo de reembolso ADMIN. Las mermas se implementarán como una operación separada.
 
@@ -116,6 +119,15 @@ Las publicaciones usan una vigencia inicial/final. El cliente solo recibe conten
 - `POST /api/chat/reportes/:reportId/resolver`: atiende o descarta un reporte.
 
 El chat no exige una mesa activa. Los mensajes y cambios de moderación se distribuyen mediante `chat:actualizado` y `chat:moderacion`. Solo ADMIN modera; CAJERO no puede fijar, retirar, silenciar ni resolver reportes. Los mensajes vencidos se eliminan después de 90 días, salvo que tengan un reporte pendiente. Este primer corte admite texto; las imágenes se incorporarán en el siguiente incremento.
+
+### Notificaciones FCM
+
+- `POST /api/notificaciones/dispositivos`: registra o renueva el token FCM Android del CLIENTE autenticado.
+- `POST /api/notificaciones/dispositivos/desactivar`: desactiva el dispositivo al cerrar sesión.
+- `GET /api/notificaciones/alertas-pos`: recupera alertas de tiempo aún no reconocidas por el personal.
+- `POST /api/notificaciones/alertas-pos/:alertId/reconocer`: reconoce el aviso visual del POS.
+
+La migración `013_notificaciones_tiempo.sql` separa alertas lógicas, dispositivos y entregas. Cada combinación alerta/dispositivo es única. Los envíos FCM ocurren después de confirmar la transacción PostgreSQL, registran el ID de mensaje, hasta cinco intentos y el error final. Los tokens rechazados por FCM se desactivan automáticamente. Configure `FIREBASE_PROJECT_ID` y una cuenta de servicio mediante `GOOGLE_APPLICATION_CREDENTIALS`; no almacene el JSON privado en el repositorio.
 
 ### Historiales
 

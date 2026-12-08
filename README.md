@@ -35,6 +35,7 @@ Implementado y probado actualmente:
 - Base móvil Expo/React Native para Android con “Mi mesa”, cronómetro, jugadores, pre-factura, historial, perfil y confirmación visible de pagos por Socket.io.
 - Feed móvil de noticias, promociones y torneos administrado desde el POS, con imágenes protegidas, vigencia automática, preinscripción pública a torneos y actualización por Socket.io.
 - Chat público por establecimiento con mensajes de texto en vivo, avatares, reportes y moderación exclusiva de ADMIN.
+- Alertas de sesiones programadas al restar dos minutos: aviso persistente con sonido en el POS y entrega FCM a los dispositivos Android de clientes vinculados.
 - Endpoint `GET /api/mi-mesa` aislado por `usuario_id`; una cuenta CLIENTE nunca puede consultar la mesa de otro usuario.
 - Autenticación móvil Firebase con correo verificado, recuperación y sesión backend rotatoria almacenada en SecureStore.
 - Split Bill monetario por integrante, con importes libres o reparto equitativo.
@@ -99,7 +100,7 @@ El bootstrap local crea únicamente el establecimiento `App Billars` y un ADMIN 
 
 No utilizar secretos de ejemplo. `JWT_SECRET` debe ser aleatorio y tener al menos 32 caracteres. Las credenciales y códigos QR reales no se guardan en el repositorio.
 
-La app móvil no ofrece accesos ficticios. Firebase gestiona registro, verificación y recuperación por correo; Google Sign-In requiere una development build Android por depender de código nativo.
+La app móvil no ofrece accesos ficticios. Firebase gestiona registro, verificación y recuperación por correo; Google Sign-In y notificaciones remotas requieren una development build Android por depender de código nativo. El backend usa Firebase Admin mediante `GOOGLE_APPLICATION_CREDENTIALS`; esa cuenta de servicio nunca debe copiarse a `mobile` ni guardarse en Git.
 
 ## Documentación
 

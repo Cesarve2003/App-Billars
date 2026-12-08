@@ -27,7 +27,14 @@
       "expo-router",
       "expo-secure-store",
       "expo-status-bar",
-      "react-native-nitro-google-signin"
+      "react-native-nitro-google-signin",
+      [
+        "expo-notifications",
+        {
+          "color": "#F5C451",
+          "defaultChannel": "tiempo-mesa"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

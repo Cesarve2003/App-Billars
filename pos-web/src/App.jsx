@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, getAccount, logoutStaff, refreshStaffSession } from './api.js';
+import {
+  acknowledgeTimeAlert, ApiError, getAccount, getPendingTimeAlerts, logoutStaff, refreshStaffSession,
+} from './api.js';
 import { formatMoney } from './payment.js';
 import AccountView from './components/AccountView.jsx';
 import PaymentForm from './components/PaymentForm.jsx';
@@ -25,6 +27,8 @@ export default function App({ socketFactory = connectPosSocket }) {
   const [paymentResult, setPaymentResult] = useState(null);
   const [screen, setScreen] = useState('mesas');
   const [socketStatus, setSocketStatus] = useState('disconnected');
+  const [timeAlerts, setTimeAlerts] = useState([]);
+  const [acknowledgingAlert, setAcknowledgingAlert] = useState(false);
   const [realtimeRevision, setRealtimeRevision] = useState({ tables: 0, history: 0, account: 0, feed: 0, chat: 0 });
   const abortRef = useRef(null);
   const realtimeAbortRef = useRef(null);
@@ -46,6 +50,14 @@ export default function App({ socketFactory = connectPosSocket }) {
     const timer = setTimeout(() => refreshStaffSession().then(applyAuthentication).catch(handleExpired), delay);
     return () => clearTimeout(timer);
   }, [auth.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!auth.token || auth.user?.requiere_cambio_password) return undefined;
+    let active = true;
+    getPendingTimeAlerts(auth.token).then((alerts) => {
+      if (active) setTimeAlerts(alerts);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [auth.token, auth.user?.requiere_cambio_password]);
   useEffect(() => {
     if (!auth.token || auth.user?.requiere_cambio_password) return undefined;
     const socket = socketFactory(auth.token);
@@ -71,6 +83,15 @@ export default function App({ socketFactory = connectPosSocket }) {
     const refreshChat = () => setRealtimeRevision((current) => ({ ...current, chat: current.chat + 1 }));
     socket.on('chat:actualizado', refreshChat);
     socket.on('chat:moderacion', refreshChat);
+    socket.on('sesion:alerta-dos-minutos', (payload) => {
+      setTimeAlerts((current) => current.some((alert) => alert.id === payload.alerta_id)
+        ? current : [...current, {
+          id: payload.alerta_id, sesion_id: payload.sesion_id, numero_mesa: Number(payload.numero_mesa),
+          segundos_restantes: Number(payload.segundos_restantes), creado_en: new Date().toISOString(),
+        }]);
+      playTimeAlertSound();
+      refresh(payload);
+    });
     return () => {
       socket.disconnect();
       setSocketStatus('disconnected');
@@ -104,7 +125,20 @@ export default function App({ socketFactory = connectPosSocket }) {
   async function handleLogout() {
     try { await logoutStaff(); } catch { /* La sesión local se cierra aunque la red falle. */ }
     setAuth({ loading: false, token: '', user: null });
-    setAccount(null); setPaymentResult(null); setScreen('mesas');
+    setAccount(null); setPaymentResult(null); setTimeAlerts([]); setScreen('mesas');
+  }
+
+  async function acknowledgeCurrentTimeAlert() {
+    const current = timeAlerts[0];
+    if (!current || acknowledgingAlert) return;
+    setAcknowledgingAlert(true);
+    try {
+      await acknowledgeTimeAlert(auth.token, current.id);
+      setTimeAlerts((alerts) => alerts.filter((alert) => alert.id !== current.id));
+    } catch (requestError) {
+      setError(requestError instanceof ApiError ? requestError
+        : new ApiError(0, 'RED_INDISPONIBLE', 'No se pudo reconocer la alerta de tiempo.'));
+    } finally { setAcknowledgingAlert(false); }
   }
 
   async function loadAccount(event, forcedId) {
@@ -172,6 +206,14 @@ export default function App({ socketFactory = connectPosSocket }) {
         <div className="active-user"><span><strong>{auth.user.nombre}</strong><small>{auth.user.rol} · {auth.user.establecimiento} · {socketStatus === 'connected' ? 'En vivo' : 'Reconectando'}</small></span><button className="compact-button" type="button" onClick={handleLogout}>Salir</button></div>
       </header>
 
+      {timeAlerts[0] && <aside className="time-alert-banner" role="alert" aria-live="assertive">
+        <div><span className="time-alert-icon" aria-hidden="true">!</span><span><strong>Quedan 2 minutos en Mesa {timeAlerts[0].numero_mesa}</strong>
+          <small>Avise a los jugadores y prepare el cierre o una extensión. {timeAlerts.length > 1 ? `${timeAlerts.length} alertas pendientes.` : ''}</small></span></div>
+        <button type="button" onClick={acknowledgeCurrentTimeAlert} disabled={acknowledgingAlert}>
+          {acknowledgingAlert ? 'Confirmando…' : 'Entendido'}
+        </button>
+      </aside>}
+
       <main id="main">
         <section className="hero">
           <span className="eyebrow">{screen === 'chat' ? 'Moderación comunitaria' : screen === 'feed' ? 'Comunidad y novedades' : screen === 'cobros' ? 'Cobro seguro' : screen === 'caja' ? 'Turno y arqueo' : screen === 'catalogo' ? 'Stock y Kardex' : screen === 'historiales' ? 'Trazabilidad completa' : screen === 'personal' ? 'Accesos del equipo' : screen === 'mesas' ? 'Operación en vivo' : 'Control del establecimiento'}</span>
@@ -219,6 +261,26 @@ export default function App({ socketFactory = connectPosSocket }) {
       </main>
     </div>
   );
+}
+
+function playTimeAlertSound() {
+  try {
+    const AudioContext = window.AudioContext ?? window.webkitAudioContext;
+    if (AudioContext) {
+      const context = new AudioContext();
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = 'square';
+      oscillator.frequency.setValueAtTime(880, context.currentTime);
+      oscillator.frequency.setValueAtTime(660, context.currentTime + 0.22);
+      gain.gain.setValueAtTime(0.12, context.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.48);
+      oscillator.connect(gain); gain.connect(context.destination);
+      oscillator.start(); oscillator.stop(context.currentTime + 0.5);
+      oscillator.addEventListener('ended', () => { void context.close(); });
+    }
+    window.navigator.vibrate?.([300, 180, 300]);
+  } catch { /* La alerta visual permanece si el navegador bloquea audio o vibración. */ }
 }
 
 function parseJwt(token) {

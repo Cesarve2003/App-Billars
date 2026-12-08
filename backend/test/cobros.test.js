@@ -15,6 +15,9 @@ import {
 } from '../src/services/sesiones.js';
 import { dispatchOutboxOnce } from '../src/sockets/outbox.js';
 import { hashPassword } from '../src/services/passwords.js';
+import {
+  dispatchNotificationDeliveriesOnce, processTimedSessionsOnce,
+} from '../src/services/notificaciones.js';
 
 const ids = {
   tenant: '10000000-0000-4000-8000-000000000001',
@@ -45,6 +48,7 @@ const migrationPaths = [
   '010_feed_publicaciones.sql',
   '011_preinscripciones_torneos.sql',
   '012_chat_global.sql',
+  '013_notificaciones_tiempo.sql',
 ].map((name) =>
   join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'db', 'migrations', name));
 
@@ -141,6 +145,125 @@ test('calcula segundos exactos con redondeo monetario half-up', () => {
   assert.equal(timeCost(17, 100), 0);
   assert.equal(timeCost(18, 100), 1);
   assert.equal(timeCost(3600, 600), 600);
+});
+
+test('registra dispositivos y despacha una sola alerta FCM al cruzar dos minutos', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const programmedSession = '40000000-0000-4000-8000-000000000099';
+  const programmedTable = '30000000-0000-4000-8000-000000000099';
+  const segment = '41000000-0000-4000-8000-000000000099';
+  const player = '42000000-0000-4000-8000-000000000099';
+  const fcmToken = `fcm-${'a'.repeat(120)}`;
+  const invalidFcmToken = `fcm-invalid-${'b'.repeat(120)}`;
+  const start = new Date('2026-12-07T20:00:00.000Z');
+  await context.db.query(`INSERT INTO mesas (id,establecimiento_id,numero,estado)
+    VALUES ($1,$2,9,'OCUPADA')`, [programmedTable, ids.tenant]);
+  await context.db.query(`INSERT INTO sesiones_juego
+    (id,establecimiento_id,mesa_id,estado,modalidad,duracion_programada_segundos,
+     hora_inicio,tarifa_hora_centavos)
+    VALUES ($1,$2,$3,'ACTIVA','PROGRAMADA',240,$4,600)`,
+  [programmedSession, ids.tenant, programmedTable, start]);
+  await context.db.query(`INSERT INTO sesion_segmentos_tiempo
+    (id,sesion_id,establecimiento_id,modalidad,inicio_en,duracion_programada_segundos,
+     tarifa_hora_centavos,motivo)
+    VALUES ($1,$2,$3,'PROGRAMADA',$4,240,600,'Prueba de alerta')`,
+  [segment, programmedSession, ids.tenant, start]);
+  await context.db.query(`INSERT INTO sesion_jugadores
+    (id,sesion_id,establecimiento_id,usuario_id,alias)
+    VALUES ($1,$2,$3,$4,'Cliente')`, [player, programmedSession, ids.tenant, ids.client]);
+
+  const registered = await request(context.app).post('/api/notificaciones/dispositivos')
+    .set('Authorization', `Bearer ${token(ids.client, ids.tenant, 'CLIENTE')}`)
+    .send({ token: fcmToken, proveedor: 'FCM', plataforma: 'ANDROID',
+      dispositivo_id: 'android-prueba', app_version: '1.0.0' }).expect(201);
+  assert.equal(registered.body.dispositivo.activo, true);
+  await request(context.app).post('/api/notificaciones/dispositivos')
+    .set('Authorization', `Bearer ${token(ids.client, ids.tenant, 'CLIENTE')}`)
+    .send({ token: invalidFcmToken, proveedor: 'FCM', plataforma: 'ANDROID',
+      dispositivo_id: 'android-invalido', app_version: '1.0.0' }).expect(201);
+  await request(context.app).post('/api/notificaciones/dispositivos')
+    .set('Authorization', `Bearer ${token(ids.cashier, ids.tenant, 'CAJERO')}`)
+    .send({ token: fcmToken, proveedor: 'FCM', plataforma: 'ANDROID' }).expect(403);
+
+  const beforeThreshold = await processTimedSessionsOnce(context.pool,
+    () => new Date('2026-12-07T20:01:59.000Z'));
+  assert.equal(beforeThreshold.alertas, 0);
+  const threshold = await processTimedSessionsOnce(context.pool,
+    () => new Date('2026-12-07T20:02:00.000Z'));
+  assert.equal(threshold.alertas, 1);
+  const repeated = await processTimedSessionsOnce(context.pool,
+    () => new Date('2026-12-07T20:02:30.000Z'));
+  assert.equal(repeated.alertas, 0);
+  assert.equal((await context.db.query(`SELECT count(*)::int AS total FROM alertas_sesion
+    WHERE sesion_id=$1`, [programmedSession])).rows[0].total, 1);
+  const deliveries = await context.db.query(`SELECT e.usuario_id,e.estado,a.segundos_restantes
+    FROM notificaciones_entregas e JOIN alertas_sesion a ON a.id=e.alerta_id`);
+  assert.equal(deliveries.rows.length, 2);
+  assert.ok(deliveries.rows.every((delivery) => delivery.usuario_id === ids.client));
+  assert.ok(deliveries.rows.every((delivery) => Number(delivery.segundos_restantes) === 120));
+
+  let validTokenAttempts = 0;
+  const sentMessages = [];
+  const messaging = { send: async (message) => {
+    sentMessages.push(message);
+    if (message.token === invalidFcmToken) {
+      const error = new Error('El token ya no está registrado.');
+      error.code = 'messaging/registration-token-not-registered';
+      throw error;
+    }
+    validTokenAttempts += 1;
+    if (validTokenAttempts === 1) { const error = new Error('FCM temporalmente no disponible.'); error.code = 'messaging/server-unavailable'; throw error; }
+    return 'projects/app-billars/messages/mensaje-1';
+  } };
+  const firstDispatch = await dispatchNotificationDeliveriesOnce(context.pool, messaging,
+    () => new Date('2026-12-07T20:02:01.000Z'));
+  assert.equal(firstDispatch.reintentos, 1);
+  assert.equal(firstDispatch.fallidas, 1);
+  assert.equal((await context.db.query(`SELECT activo FROM dispositivos_notificacion WHERE token=$1`,
+    [invalidFcmToken])).rows[0].activo, false);
+  const tooEarly = await dispatchNotificationDeliveriesOnce(context.pool, messaging,
+    () => new Date('2026-12-07T20:02:20.000Z'));
+  assert.equal(tooEarly.reclamadas, 0);
+  const secondDispatch = await dispatchNotificationDeliveriesOnce(context.pool, messaging,
+    () => new Date('2026-12-07T20:02:32.000Z'));
+  assert.equal(secondDispatch.enviadas, 1);
+  const successfulMessage = sentMessages.findLast((message) => message.token === fcmToken);
+  assert.equal(successfulMessage.android.notification.channelId, 'tiempo-mesa');
+  assert.equal(successfulMessage.data.sesion_id, programmedSession);
+  const deliveryState = await context.db.query(`SELECT e.estado,e.intentos,e.fcm_mensaje_id,d.token
+    FROM notificaciones_entregas e JOIN dispositivos_notificacion d ON d.id=e.dispositivo_id`);
+  const delivered = deliveryState.rows.find((row) => row.token === fcmToken);
+  const invalid = deliveryState.rows.find((row) => row.token === invalidFcmToken);
+  assert.equal(delivered.estado, 'ENVIADA');
+  assert.equal(Number(delivered.intentos), 2);
+  assert.equal(invalid.estado, 'FALLIDA');
+
+  const pending = await request(context.app).get('/api/notificaciones/alertas-pos')
+    .set('Authorization', `Bearer ${token()}`).expect(200);
+  assert.equal(pending.body.alertas.length, 1);
+  await request(context.app).post(`/api/notificaciones/alertas-pos/${pending.body.alertas[0].id}/reconocer`)
+    .set('Authorization', `Bearer ${token()}`).expect(200);
+  await request(context.app).get('/api/notificaciones/alertas-pos')
+    .set('Authorization', `Bearer ${token()}`).expect(200)
+    .expect(({ body }) => assert.equal(body.alertas.length, 0));
+
+  const expiration = await processTimedSessionsOnce(context.pool,
+    () => new Date('2026-12-07T20:04:00.000Z'));
+  assert.equal(expiration.agotadas, 1);
+  assert.equal((await context.db.query(`SELECT estado FROM sesiones_juego WHERE id=$1`,
+    [programmedSession])).rows[0].estado, 'AGOTADA');
+  const events = await context.db.query(`SELECT evento FROM eventos_pendientes
+    WHERE payload->>'sesion_id'=$1`, [programmedSession]);
+  assert.equal(events.rows.filter((row) => row.evento === 'sesion:alerta-dos-minutos').length, 1);
+  assert.ok(events.rows.some((row) => row.evento === 'mesas:actualizadas'));
+
+  await request(context.app).post('/api/notificaciones/dispositivos/desactivar')
+    .set('Authorization', `Bearer ${token(ids.client, ids.tenant, 'CLIENTE')}`)
+    .send({ token: fcmToken }).expect(200)
+    .expect(({ body }) => assert.equal(body.dispositivo.activo, false));
+  assert.equal((await context.db.query(`SELECT activo FROM dispositivos_notificacion WHERE token=$1`,
+    [fcmToken])).rows[0].activo, false);
 });
 
 test('autentica, renueva y permite al ADMIN gestionar cuentas de cajero', async (t) => {
