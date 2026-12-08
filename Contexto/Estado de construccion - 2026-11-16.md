@@ -57,6 +57,7 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 49. Feed administrable desde el POS para noticias, promociones y torneos, con imagen normalizada, programación por vigencia, edición y retiro auditado exclusivo de ADMIN.
 50. Pestaña móvil “Novedades” con detalle expandible, imágenes protegidas y recarga en tiempo real mediante `feed:actualizado`.
 51. Preinscripción móvil para publicaciones `TORNEO`, cancelación trazable y lista pública de nombres/avatares visible también en el POS; sin cupos, llaves ni inscripción competitiva formal.
+52. Chat global de texto por establecimiento con historial de 90 días, avatares, actualización Socket.io, reportes y moderación ADMIN para fijar, retirar y silenciar.
 
 ## Persistencia local
 
@@ -71,14 +72,15 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 - `009_pagos_mixtos_por_jugador.sql` conserva pagos históricos y agrega asignaciones por integrante, desglose efectivo/transferencia y pagos monetarios parciales de productos.
 - `010_feed_publicaciones.sql` agrega publicaciones aisladas por establecimiento, tipos, vigencia, imágenes, control de versión y retiro trazable.
 - `011_preinscripciones_torneos.sql` conserva preinscripciones activas/canceladas, valida publicación, usuario y establecimiento, y soporta la lista pública sin exponer correo.
+- `012_chat_global.sql` agrega mensajes, silencios temporales y reportes con aislamiento relacional por establecimiento.
 - El bootstrap local crea solo `App Billars` y el ADMIN técnico. No crea mesas, productos, sesiones ni transacciones ficticias.
 - PostgreSQL local es la autoridad operativa prevista; la sincronización cloud se implementará posteriormente mediante outbox/inbox e idempotencia.
 
 ## Validación ejecutada
 
-- Backend: 24 pruebas integradas aprobadas, incluidas preinscripciones idempotentes, cancelación, aislamiento, vigencia y feed auditado.
-- Frontend: 36 pruebas aprobadas en 12 archivos.
-- Móvil: 5 pruebas de dominio, eventos y API, TypeScript estricto, lint y Expo Doctor 20/20 aprobados.
+- Backend: 25 pruebas integradas aprobadas, incluido chat aislado, reportes, silencios y moderación auditada.
+- Frontend: 37 pruebas aprobadas en 13 archivos.
+- Móvil: 6 pruebas de dominio, eventos y API, TypeScript estricto, lint y Expo Doctor 20/20 aprobados.
 - Build Vite de producción aprobado.
 - `git diff --check` sin errores de espacios; solo advertencias esperadas de conversión LF/CRLF en Windows.
 - Flujo comprobado contra PostgreSQL real: crear mesa temporal, abrir sesión programada, pausar, reanudar, extender, agregar/retirar jugador y detener.
@@ -94,10 +96,10 @@ El sistema local ya opera sobre PostgreSQL 17 y Redis 8 reales mediante Docker C
 1. Instalar la development build definitiva y probar Google Sign-In en un dispositivo Android.
 2. Probar asignación de mesa con una identidad CLIENTE real.
 3. Notificaciones FCM.
-4. Chat global y herramientas de moderación.
+4. Imágenes dentro del chat y validación visual entre dos clientes reales.
 
 ## Riesgos y límites conocidos
 
 - El estado `AGOTADA` se calcula al consultar la sesión; aún falta un proceso/evento en tiempo real que persista y emita la transición automáticamente.
 - El acceso por correo usa Firebase real; Google permanece deshabilitado en Expo Go porque requiere una development build nativa.
-- Supabase, Render, GitHub remoto y router físico aún no están configurados; Firebase y Android están configurados para desarrollo, no para producción.
+- Supabase, Render y router físico aún no están configurados; GitHub remoto ya está publicado y Firebase/Android siguen configurados para desarrollo, no para producción.

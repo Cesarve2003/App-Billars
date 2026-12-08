@@ -44,6 +44,7 @@ const migrationPaths = [
   '009_pagos_mixtos_por_jugador.sql',
   '010_feed_publicaciones.sql',
   '011_preinscripciones_torneos.sql',
+  '012_chat_global.sql',
 ].map((name) =>
   join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'db', 'migrations', name));
 
@@ -821,6 +822,110 @@ test('clientes preinscriben torneos una sola vez y la lista pública conserva el
     WHERE evento='feed:actualizado' AND payload->>'publicacion_id'=$1`, [publication.id]);
   assert.equal(events.rows.filter((row) => row.cambio === 'PREINSCRIPCION_REGISTRADA').length, 2);
   assert.equal(events.rows.filter((row) => row.cambio === 'PREINSCRIPCION_CANCELADA').length, 1);
+});
+
+test('chat global intercambia mensajes y ADMIN modera con aislamiento y auditoría', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await context.db.query(`UPDATE usuarios SET foto_url='https://example.com/avatar-cliente.png' WHERE id=$1`, [ids.client]);
+  const clientToken = token(ids.client, ids.tenant, 'CLIENTE');
+  const otherClientToken = token(ids.otherClient, ids.tenant, 'CLIENTE');
+  const adminToken = token();
+  const cashierToken = token(ids.cashier, ids.tenant, 'CAJERO');
+
+  const first = await request(context.app).post('/api/chat/mensajes')
+    .set('Authorization', `Bearer ${clientToken}`).send({ contenido: '¿Quién juega esta noche?' }).expect(201);
+  const second = await request(context.app).post('/api/chat/mensajes')
+    .set('Authorization', `Bearer ${otherClientToken}`).send({ contenido: 'Yo me apunto para las ocho.' }).expect(201);
+  assert.equal(first.body.mensaje.es_propio, true);
+  assert.equal(second.body.mensaje.es_propio, true);
+
+  const clientList = await request(context.app).get('/api/chat/mensajes?limite=50&offset=0')
+    .set('Authorization', `Bearer ${clientToken}`).expect(200);
+  assert.equal(clientList.body.mensajes.length, 2);
+  assert.equal(clientList.body.mensajes[0].autor.nombre, 'Cliente');
+  assert.equal(clientList.body.mensajes[0].autor.foto_url, 'https://example.com/avatar-cliente.png');
+  assert.equal(clientList.body.mensajes[0].es_propio, true);
+  assert.equal(Object.hasOwn(clientList.body.mensajes[0], 'autor_id'), false);
+  assert.equal(clientList.body.mensajes[1].es_propio, false);
+  await request(context.app).get('/api/chat/mensajes')
+    .set('Authorization', `Bearer ${token(ids.otherAdmin, ids.otherTenant)}`).expect(200)
+    .expect(({ body }) => assert.equal(body.mensajes.length, 0));
+
+  await request(context.app).post(`/api/chat/mensajes/${first.body.mensaje.id}/reportar`)
+    .set('Authorization', `Bearer ${clientToken}`).send({ motivo: 'No aplica' }).expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'REPORTE_PROPIO'));
+  const report = await request(context.app).post(`/api/chat/mensajes/${first.body.mensaje.id}/reportar`)
+    .set('Authorization', `Bearer ${otherClientToken}`).send({ motivo: 'Contenido fuera de contexto' }).expect(201);
+  await request(context.app).post(`/api/chat/mensajes/${first.body.mensaje.id}/reportar`)
+    .set('Authorization', `Bearer ${otherClientToken}`).send({ motivo: 'Reporte repetido' }).expect(200)
+    .expect(({ body }) => assert.equal(body.reporte.repetido, true));
+  await request(context.app).get('/api/chat/reportes')
+    .set('Authorization', `Bearer ${cashierToken}`).expect(403);
+  const reports = await request(context.app).get('/api/chat/reportes?estado=PENDIENTE&limite=20&offset=0')
+    .set('Authorization', `Bearer ${adminToken}`).expect(200);
+  assert.equal(reports.body.reportes.length, 1);
+  assert.equal(reports.body.reportes[0].autor, 'Cliente');
+
+  await request(context.app).patch(`/api/chat/mensajes/${second.body.mensaje.id}/fijar`)
+    .set('Authorization', `Bearer ${cashierToken}`).send({ fijado: true }).expect(403);
+  await request(context.app).patch(`/api/chat/mensajes/${second.body.mensaje.id}/fijar`)
+    .set('Authorization', `Bearer ${adminToken}`).send({ fijado: true }).expect(200);
+  const pinned = await request(context.app).get('/api/chat/mensajes')
+    .set('Authorization', `Bearer ${clientToken}`).expect(200);
+  assert.equal(pinned.body.mensajes[0].id, second.body.mensaje.id);
+  assert.equal(pinned.body.mensajes[0].fijado, true);
+
+  const silence = await request(context.app).post(`/api/chat/usuarios/${ids.otherClient}/silenciar`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ motivo: 'Pausa preventiva por moderación', duracion_horas: 2 }).expect(200);
+  assert.equal(silence.body.silencio.usuario_id, ids.otherClient);
+  await request(context.app).post('/api/chat/mensajes')
+    .set('Authorization', `Bearer ${otherClientToken}`).send({ contenido: 'Mensaje bloqueado' }).expect(403)
+    .expect(({ body }) => assert.equal(body.error.code, 'CHAT_SILENCIADO'));
+  await request(context.app).delete(`/api/chat/usuarios/${ids.otherClient}/silenciar`)
+    .set('Authorization', `Bearer ${adminToken}`).expect(200);
+  await request(context.app).post('/api/chat/mensajes')
+    .set('Authorization', `Bearer ${otherClientToken}`).send({ contenido: 'Ya puedo participar nuevamente.' }).expect(201);
+
+  await request(context.app).post(`/api/chat/mensajes/${first.body.mensaje.id}/retirar`)
+    .set('Authorization', `Bearer ${adminToken}`).send({ motivo: 'Retirado después de revisión' }).expect(200);
+  const afterWithdrawal = await request(context.app).get('/api/chat/mensajes')
+    .set('Authorization', `Bearer ${clientToken}`).expect(200);
+  assert.equal(afterWithdrawal.body.mensajes.some((message) => message.id === first.body.mensaje.id), false);
+  const moderationList = await request(context.app).get('/api/chat/mensajes')
+    .set('Authorization', `Bearer ${adminToken}`).expect(200);
+  const withdrawn = moderationList.body.mensajes.find((message) => message.id === first.body.mensaje.id);
+  assert.equal(withdrawn.estado, 'RETIRADO');
+  assert.equal(withdrawn.autor_id, ids.client);
+  assert.equal(withdrawn.reportes_pendientes, 1);
+
+  await request(context.app).post(`/api/chat/reportes/${report.body.reporte.id}/resolver`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ estado: 'ATENDIDO', nota: 'Mensaje revisado y retirado por moderación' }).expect(200);
+  await request(context.app).post(`/api/chat/reportes/${report.body.reporte.id}/resolver`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ estado: 'DESCARTADO', nota: 'Intento repetido' }).expect(409);
+
+  const oldId = '89000000-0000-4000-8000-000000000001';
+  await context.db.query(`INSERT INTO chat_mensajes
+    (id,establecimiento_id,usuario_id,contenido,creado_en)
+    VALUES ($1,$2,$3,'Mensaje con más de noventa días',NOW() - INTERVAL '91 days')`,
+  [oldId, ids.tenant, ids.client]);
+  const retained = await request(context.app).get('/api/chat/mensajes')
+    .set('Authorization', `Bearer ${adminToken}`).expect(200);
+  assert.equal(retained.body.mensajes.some((message) => message.id === oldId), false);
+  assert.equal((await context.db.query('SELECT count(*)::int AS total FROM chat_mensajes WHERE id=$1', [oldId])).rows[0].total, 0);
+
+  const audits = await context.db.query(`SELECT accion FROM auditoria WHERE accion LIKE 'CHAT_%'`);
+  assert.deepEqual(new Set(audits.rows.map((row) => row.accion)), new Set([
+    'CHAT_MENSAJE_FIJADO', 'CHAT_USUARIO_SILENCIADO', 'CHAT_USUARIO_HABILITADO',
+    'CHAT_MENSAJE_RETIRADO', 'CHAT_REPORTE_RESUELTO',
+  ]));
+  const events = await context.db.query(`SELECT evento,payload->>'cambio' AS cambio FROM eventos_pendientes
+    WHERE evento IN ('chat:actualizado','chat:moderacion')`);
+  assert.ok(events.rows.some((row) => row.evento === 'chat:actualizado' && row.cambio === 'MENSAJE_CREADO'));
+  assert.ok(events.rows.some((row) => row.evento === 'chat:moderacion' && row.cambio === 'MENSAJE_REPORTADO'));
 });
 
 test('registra consumo, stock y Kardex en una sola transacción', async (t) => {

@@ -12,6 +12,7 @@ import LoginPage from './components/LoginPage.jsx';
 import ChangePasswordPage from './components/ChangePasswordPage.jsx';
 import StaffPage from './components/StaffPage.jsx';
 import FeedPage from './components/FeedPage.jsx';
+import ChatModerationPage from './components/ChatModerationPage.jsx';
 import { connectPosSocket } from './realtime.js';
 
 export default function App({ socketFactory = connectPosSocket }) {
@@ -24,7 +25,7 @@ export default function App({ socketFactory = connectPosSocket }) {
   const [paymentResult, setPaymentResult] = useState(null);
   const [screen, setScreen] = useState('mesas');
   const [socketStatus, setSocketStatus] = useState('disconnected');
-  const [realtimeRevision, setRealtimeRevision] = useState({ tables: 0, history: 0, account: 0, feed: 0 });
+  const [realtimeRevision, setRealtimeRevision] = useState({ tables: 0, history: 0, account: 0, feed: 0, chat: 0 });
   const abortRef = useRef(null);
   const realtimeAbortRef = useRef(null);
   const activeSessionRef = useRef('');
@@ -57,6 +58,7 @@ export default function App({ socketFactory = connectPosSocket }) {
       tables: current.tables + 1,
       history: current.history + 1,
       feed: current.feed,
+      chat: current.chat,
       account: payload.sesion_id && payload.sesion_id === activeSessionRef.current
         ? current.account + 1 : current.account,
     }));
@@ -66,6 +68,9 @@ export default function App({ socketFactory = connectPosSocket }) {
     socket.on('feed:actualizado', () => setRealtimeRevision((current) => ({
       ...current, history: current.history + 1, feed: current.feed + 1,
     })));
+    const refreshChat = () => setRealtimeRevision((current) => ({ ...current, chat: current.chat + 1 }));
+    socket.on('chat:actualizado', refreshChat);
+    socket.on('chat:moderacion', refreshChat);
     return () => {
       socket.disconnect();
       setSocketStatus('disconnected');
@@ -160,6 +165,7 @@ export default function App({ socketFactory = connectPosSocket }) {
           <button className={screen === 'catalogo' ? 'active' : ''} type="button" onClick={() => setScreen('catalogo')}>Catálogo</button>
           <button className={screen === 'historiales' ? 'active' : ''} type="button" onClick={() => setScreen('historiales')}>Historiales</button>
           <button className={screen === 'feed' ? 'active' : ''} type="button" onClick={() => setScreen('feed')}>Feed</button>
+          {auth.user.rol === 'ADMIN' && <button className={screen === 'chat' ? 'active' : ''} type="button" onClick={() => setScreen('chat')}>Chat</button>}
           {auth.user.rol === 'ADMIN' && <button className={screen === 'personal' ? 'active' : ''} type="button" onClick={() => setScreen('personal')}>Personal</button>}
           <button className={screen === 'configuracion' ? 'active' : ''} type="button" onClick={() => setScreen('configuracion')}>Configuración</button>
         </nav>
@@ -168,9 +174,9 @@ export default function App({ socketFactory = connectPosSocket }) {
 
       <main id="main">
         <section className="hero">
-          <span className="eyebrow">{screen === 'feed' ? 'Comunidad y novedades' : screen === 'cobros' ? 'Cobro seguro' : screen === 'caja' ? 'Turno y arqueo' : screen === 'catalogo' ? 'Stock y Kardex' : screen === 'historiales' ? 'Trazabilidad completa' : screen === 'personal' ? 'Accesos del equipo' : screen === 'mesas' ? 'Operación en vivo' : 'Control del establecimiento'}</span>
-          <h1>{screen === 'feed' ? 'Feed de noticias y torneos' : screen === 'cobros' ? 'Cobros en efectivo y transferencia' : screen === 'caja' ? 'Caja del personal' : screen === 'catalogo' ? 'Catálogo e inventario' : screen === 'historiales' ? 'Historiales del establecimiento' : screen === 'personal' ? 'Personal y credenciales' : screen === 'mesas' ? 'Mesas y cronómetros' : 'Configuración administrativa'}</h1>
-          <p>{screen === 'feed' ? 'Publique noticias, promociones y torneos con imagen y vigencia para la aplicación móvil.' : screen === 'cobros' ? 'Distribuya el cobro por integrante y registre efectivo, transferencia o ambas formas.' : screen === 'caja' ? 'Abra su turno antes de cobrar y registre retiros, egresos y arqueo.' : screen === 'catalogo' ? 'Configure productos, proveedores, precios y existencias del local.' : screen === 'historiales' ? 'Consulte sesiones, cobros, comandas, inventario, caja y acciones del personal.' : screen === 'personal' ? 'Cree cajeros, controle su acceso y restablezca credenciales temporales.' : screen === 'mesas' ? 'Controle sesiones libres o programadas, jugadores, pausas y extensiones.' : 'Administre los datos, la tarifa vigente y las mesas sin editar código.'}</p>
+          <span className="eyebrow">{screen === 'chat' ? 'Moderación comunitaria' : screen === 'feed' ? 'Comunidad y novedades' : screen === 'cobros' ? 'Cobro seguro' : screen === 'caja' ? 'Turno y arqueo' : screen === 'catalogo' ? 'Stock y Kardex' : screen === 'historiales' ? 'Trazabilidad completa' : screen === 'personal' ? 'Accesos del equipo' : screen === 'mesas' ? 'Operación en vivo' : 'Control del establecimiento'}</span>
+          <h1>{screen === 'chat' ? 'Chat global de jugadores' : screen === 'feed' ? 'Feed de noticias y torneos' : screen === 'cobros' ? 'Cobros en efectivo y transferencia' : screen === 'caja' ? 'Caja del personal' : screen === 'catalogo' ? 'Catálogo e inventario' : screen === 'historiales' ? 'Historiales del establecimiento' : screen === 'personal' ? 'Personal y credenciales' : screen === 'mesas' ? 'Mesas y cronómetros' : 'Configuración administrativa'}</h1>
+          <p>{screen === 'chat' ? 'Revise reportes, fije mensajes, retire contenido y silencie clientes cuando sea necesario.' : screen === 'feed' ? 'Publique noticias, promociones y torneos con imagen y vigencia para la aplicación móvil.' : screen === 'cobros' ? 'Distribuya el cobro por integrante y registre efectivo, transferencia o ambas formas.' : screen === 'caja' ? 'Abra su turno antes de cobrar y registre retiros, egresos y arqueo.' : screen === 'catalogo' ? 'Configure productos, proveedores, precios y existencias del local.' : screen === 'historiales' ? 'Consulte sesiones, cobros, comandas, inventario, caja y acciones del personal.' : screen === 'personal' ? 'Cree cajeros, controle su acceso y restablezca credenciales temporales.' : screen === 'mesas' ? 'Controle sesiones libres o programadas, jugadores, pausas y extensiones.' : 'Administre los datos, la tarifa vigente y las mesas sin editar código.'}</p>
         </section>
 
         {screen === 'cobros' ? <>
@@ -209,7 +215,7 @@ export default function App({ socketFactory = connectPosSocket }) {
             ) : <div className="card closed-card"><h2>Sesión finalizada</h2><p>El servidor no permite registrar más cobros en esta sesión.</p></div>}
           </div>
         )}
-        </> : screen === 'mesas' ? <TablesPage token={token} onCharge={openSessionCharge} refreshKey={realtimeRevision.tables} /> : screen === 'caja' ? <CashPage token={token} /> : screen === 'catalogo' ? <CatalogPage token={token} role={auth.user.rol} /> : screen === 'historiales' ? <HistoryPage token={token} refreshKey={realtimeRevision.history} /> : screen === 'feed' ? <FeedPage token={token} role={auth.user.rol} refreshKey={realtimeRevision.feed} /> : screen === 'personal' ? <StaffPage token={token} /> : <ConfigurationPage token={token} />}
+        </> : screen === 'mesas' ? <TablesPage token={token} onCharge={openSessionCharge} refreshKey={realtimeRevision.tables} /> : screen === 'caja' ? <CashPage token={token} /> : screen === 'catalogo' ? <CatalogPage token={token} role={auth.user.rol} /> : screen === 'historiales' ? <HistoryPage token={token} refreshKey={realtimeRevision.history} /> : screen === 'feed' ? <FeedPage token={token} role={auth.user.rol} refreshKey={realtimeRevision.feed} /> : screen === 'chat' && auth.user.rol === 'ADMIN' ? <ChatModerationPage token={token} refreshKey={realtimeRevision.chat} /> : screen === 'personal' ? <StaffPage token={token} /> : <ConfigurationPage token={token} />}
       </main>
     </div>
   );

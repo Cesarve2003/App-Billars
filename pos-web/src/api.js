@@ -226,6 +226,45 @@ export async function getPublicationImage(token, publicationId) {
   return response.blob();
 }
 
+export async function getChatMessages(token) {
+  return authorizedJson('/api/chat/mensajes?limite=100&offset=0', token);
+}
+
+export async function getChatReports(token, estado = 'PENDIENTE') {
+  const query = new URLSearchParams({ estado, limite: '100', offset: '0' });
+  return authorizedJson(`/api/chat/reportes?${query}`, token);
+}
+
+export async function pinChatMessage(token, messageId, fijado) {
+  return (await authorizedJson(`/api/chat/mensajes/${encodeURIComponent(messageId)}/fijar`, token, {
+    method: 'PATCH', body: JSON.stringify({ fijado }),
+  })).mensaje;
+}
+
+export async function withdrawChatMessage(token, messageId, motivo) {
+  return (await authorizedJson(`/api/chat/mensajes/${encodeURIComponent(messageId)}/retirar`, token, {
+    method: 'POST', body: JSON.stringify({ motivo }),
+  })).mensaje;
+}
+
+export async function silenceChatUser(token, userId, input) {
+  return (await authorizedJson(`/api/chat/usuarios/${encodeURIComponent(userId)}/silenciar`, token, {
+    method: 'POST', body: JSON.stringify(input),
+  })).silencio;
+}
+
+export async function unsilenceChatUser(token, userId) {
+  return (await authorizedJson(`/api/chat/usuarios/${encodeURIComponent(userId)}/silenciar`, token, {
+    method: 'DELETE',
+  })).silencio;
+}
+
+export async function resolveChatReport(token, reportId, input) {
+  return (await authorizedJson(`/api/chat/reportes/${encodeURIComponent(reportId)}/resolver`, token, {
+    method: 'POST', body: JSON.stringify(input),
+  })).reporte;
+}
+
 async function publicationMultipart(path, token, method, input, image) {
   const formData = new FormData();
   formData.append('publicacion', JSON.stringify(input));

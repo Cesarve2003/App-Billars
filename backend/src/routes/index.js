@@ -12,6 +12,7 @@ import { createAuthController } from '../controllers/auth.js';
 import { createStaffController } from '../controllers/personal.js';
 import { createClientController } from '../controllers/clientes.js';
 import { createPublicationController } from '../controllers/publicaciones.js';
+import { createChatController } from '../controllers/chat.js';
 import { AppError } from '../errors.js';
 import { authenticate, requireRoles, requireUpdatedPassword } from '../middleware/auth.js';
 import { validateBody, validateParams, validateQuery } from '../middleware/validate.js';
@@ -43,6 +44,11 @@ import { clientSearchSchema } from '../validators/clientes.js';
 import {
   feedListSchema, publicationListSchema, publicationParamsSchema, withdrawPublicationSchema,
 } from '../validators/publicaciones.js';
+import {
+  chatListSchema, chatMessageParamsSchema, chatPinSchema, chatReasonSchema, chatReportListSchema,
+  chatReportParamsSchema, chatResolveReportSchema, chatSilenceSchema, chatUserParamsSchema,
+  createChatMessageSchema,
+} from '../validators/chat.js';
 
 export function createApiRouter(dependencies) {
   const router = Router();
@@ -58,6 +64,7 @@ export function createApiRouter(dependencies) {
   const staff = createStaffController(dependencies);
   const clients = createClientController(dependencies);
   const publications = createPublicationController(dependencies);
+  const chat = createChatController(dependencies);
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: dependencies.maxReceiptBytes, files: 8, fields: 2, fieldSize: 128 * 1024 },
@@ -88,6 +95,21 @@ export function createApiRouter(dependencies) {
   router.delete('/feed/publicaciones/:publicationId/preinscripcion', requireRoles('CLIENTE'),
     validateParams(publicationParamsSchema), publications.cancelTournamentRegistration);
   router.get('/publicaciones/:publicationId/imagen', validateParams(publicationParamsSchema), publications.image);
+  router.get('/chat/mensajes', validateQuery(chatListSchema), chat.list);
+  router.post('/chat/mensajes', requireRoles('CLIENTE'), validateBody(createChatMessageSchema), chat.create);
+  router.post('/chat/mensajes/:messageId/reportar', requireRoles('CLIENTE'),
+    validateParams(chatMessageParamsSchema), validateBody(chatReasonSchema), chat.report);
+  router.get('/chat/reportes', requireRoles('ADMIN'), validateQuery(chatReportListSchema), chat.reports);
+  router.patch('/chat/mensajes/:messageId/fijar', requireRoles('ADMIN'),
+    validateParams(chatMessageParamsSchema), validateBody(chatPinSchema), chat.pin);
+  router.post('/chat/mensajes/:messageId/retirar', requireRoles('ADMIN'),
+    validateParams(chatMessageParamsSchema), validateBody(chatReasonSchema), chat.withdraw);
+  router.post('/chat/usuarios/:userId/silenciar', requireRoles('ADMIN'),
+    validateParams(chatUserParamsSchema), validateBody(chatSilenceSchema), chat.silence);
+  router.delete('/chat/usuarios/:userId/silenciar', requireRoles('ADMIN'),
+    validateParams(chatUserParamsSchema), chat.unsilence);
+  router.post('/chat/reportes/:reportId/resolver', requireRoles('ADMIN'),
+    validateParams(chatReportParamsSchema), validateBody(chatResolveReportSchema), chat.resolveReport);
   router.use(requireRoles('ADMIN', 'CAJERO'));
   router.get('/clientes', validateQuery(clientSearchSchema), clients.list);
   router.get('/publicaciones', validateQuery(publicationListSchema), publications.list);

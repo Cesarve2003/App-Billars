@@ -31,3 +31,28 @@ test('registra y cancela la preinscripción autenticada de un torneo', async () 
     else process.env.EXPO_PUBLIC_API_URL = originalApiUrl;
   }
 });
+
+test('envía mensajes y reportes autenticados al chat', async () => {
+  process.env.EXPO_PUBLIC_API_URL = 'https://api.app-billars.test';
+  const calls: { url: string; method: string; body?: string }[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    calls.push({ url: String(input), method: init?.method ?? 'GET', body: init?.body as string | undefined });
+    const isReport = String(input).endsWith('/reportar');
+    return new Response(JSON.stringify(isReport ? { reporte: { id: 'reporte-1', estado: 'PENDIENTE', repetido: false } }
+      : { mensaje: { id: 'mensaje-1', contenido: 'Hola jugadores' } }), {
+      status: 201, headers: { 'content-type': 'application/json' },
+    });
+  };
+  try {
+    const { reportChatMessage, sendChatMessage } = await import('./api');
+    await sendChatMessage('jwt-cliente', 'Hola jugadores');
+    await reportChatMessage('jwt-cliente', 'mensaje-2', 'Contenido inapropiado');
+    assert.deepEqual(calls.map((call) => call.method), ['POST', 'POST']);
+    assert.deepEqual(JSON.parse(calls[0].body ?? '{}'), { contenido: 'Hola jugadores' });
+    assert.deepEqual(JSON.parse(calls[1].body ?? '{}'), { motivo: 'Contenido inapropiado' });
+    assert.ok(calls[1].url.endsWith('/api/chat/mensajes/mensaje-2/reportar'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

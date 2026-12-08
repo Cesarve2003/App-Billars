@@ -160,3 +160,19 @@ export type TournamentRegistration = {
   cancelado_en?: string;
   repetida?: boolean;
 };
+
+export type ChatMessage = {
+  id: string;
+  contenido: string;
+  estado: 'PUBLICADO';
+  fijado: boolean;
+  creado_en: string;
+  autor: { nombre: string; foto_url: string | null };
+  es_propio: boolean;
+};
+
+export type ChatReport = {
+  id: string;
+  estado: 'PENDIENTE';
+  repetido: boolean;
+};

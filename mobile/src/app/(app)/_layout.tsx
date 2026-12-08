@@ -19,6 +19,7 @@ export default function AppLayout() {
   }}>
     <Tabs.Screen name="mesa" options={{ title: 'Mi mesa', tabBarIcon: createTabIcon('●') }} />
     <Tabs.Screen name="feed" options={{ title: 'Novedades', tabBarIcon: createTabIcon('◆') }} />
+    <Tabs.Screen name="chat" options={{ title: 'Chat', tabBarIcon: createTabIcon('✦') }} />
     <Tabs.Screen name="cuenta" options={{ title: 'Pre-factura', tabBarIcon: createTabIcon('$') }} />
     <Tabs.Screen name="historial" options={{ title: 'Historial', tabBarIcon: createTabIcon('≡') }} />
     <Tabs.Screen name="perfil" options={{ title: 'Perfil', tabBarIcon: createTabIcon('○') }} />

@@ -104,6 +104,19 @@ La publicación `cuenta:actualizada` usa un outbox PostgreSQL que se procesa des
 
 Las publicaciones usan una vigencia inicial/final. El cliente solo recibe contenido `PUBLICADA` dentro de esa vigencia; las expiradas o retiradas se conservan para administración y auditoría. Los torneos vigentes admiten preinscripción de CLIENTES y publican en la misma tarjeta únicamente nombre, avatar y fecha de los participantes. ADMIN y CAJERO ven esa lista desde el POS. No existen todavía cupos, inscripción formal, llaves ni gestión competitiva. Cada alta, cancelación o cambio del feed genera `feed:actualizado` mediante el outbox.
 
+### Chat global
+
+- `GET /api/chat/mensajes`: historial de los últimos 90 días, aislado por establecimiento.
+- `POST /api/chat/mensajes`: envío de texto para CLIENTES registrados, con límite de frecuencia.
+- `POST /api/chat/mensajes/:messageId/reportar`: reporte idempotente con motivo.
+- `GET /api/chat/reportes`: cola de moderación exclusiva de ADMIN.
+- `PATCH /api/chat/mensajes/:messageId/fijar`: fija o desfija contenido.
+- `POST /api/chat/mensajes/:messageId/retirar`: retiro auditado con motivo.
+- `POST` y `DELETE /api/chat/usuarios/:userId/silenciar`: aplica o revoca silencios temporales.
+- `POST /api/chat/reportes/:reportId/resolver`: atiende o descarta un reporte.
+
+El chat no exige una mesa activa. Los mensajes y cambios de moderación se distribuyen mediante `chat:actualizado` y `chat:moderacion`. Solo ADMIN modera; CAJERO no puede fijar, retirar, silenciar ni resolver reportes. Los mensajes vencidos se eliminan después de 90 días, salvo que tengan un reporte pendiente. Este primer corte admite texto; las imágenes se incorporarán en el siguiente incremento.
+
 ### Historiales
 
 - `GET /api/historial/:tipo`: ADMIN y CAJERO; tipos `sesiones`, `cobros`, `consumos`, `inventario`, `caja` y `auditoria`.

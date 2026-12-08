@@ -1,6 +1,6 @@
 import type {
   ClientSessionResponse, CurrentTable, HistoryConsumption, HistoryPaymentMethod, HistorySession,
-  FeedPublication, TournamentRegistration,
+  ChatMessage, ChatReport, FeedPublication, TournamentRegistration,
 } from '@/types';
 
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? '').replace(/\/$/, '');
@@ -13,17 +13,19 @@ export class ApiError extends Error {
 }
 
 async function requestJson<T>(path: string, accessToken: string, signal?: AbortSignal,
-  method: 'GET' | 'POST' | 'DELETE' = 'GET'): Promise<T> {
+  method: 'GET' | 'POST' | 'DELETE' = 'GET', inputBody?: object): Promise<T> {
   if (!API_URL) throw new ApiError(0, 'API_NO_CONFIGURADA', 'Configure EXPO_PUBLIC_API_URL para conectar la aplicación.');
   const response = await fetch(`${API_URL}${path}`, {
-    method, headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' }, signal,
+    method, headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json',
+      ...(inputBody ? { 'Content-Type': 'application/json' } : {}) },
+    ...(inputBody ? { body: JSON.stringify(inputBody) } : {}), signal,
   });
-  const body = await response.json().catch(() => null);
+  const responseBody = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new ApiError(response.status, body?.error?.code ?? `HTTP_${response.status}`,
-      body?.error?.message ?? 'No se pudo completar la solicitud.');
+    throw new ApiError(response.status, responseBody?.error?.code ?? `HTTP_${response.status}`,
+      responseBody?.error?.message ?? 'No se pudo completar la solicitud.');
   }
-  return body as T;
+  return responseBody as T;
 }
 
 async function postJson<T>(path: string, body: object): Promise<T> {
@@ -85,5 +87,21 @@ export function cancelTournamentRegistration(accessToken: string, publicationId:
   return requestJson<{ preinscripcion: TournamentRegistration }>(
     `/api/feed/publicaciones/${encodeURIComponent(publicationId)}/preinscripcion`,
     accessToken, undefined, 'DELETE',
+  );
+}
+
+export function getChatMessages(accessToken: string, signal?: AbortSignal) {
+  return requestJson<{ mensajes: ChatMessage[]; paginacion: { hay_mas: boolean } }>(
+    '/api/chat/mensajes?limite=100&offset=0', accessToken, signal,
+  );
+}
+
+export function sendChatMessage(accessToken: string, contenido: string) {
+  return requestJson<{ mensaje: ChatMessage }>('/api/chat/mensajes', accessToken, undefined, 'POST', { contenido });
+}
+
+export function reportChatMessage(accessToken: string, messageId: string, motivo: string) {
+  return requestJson<{ reporte: ChatReport }>(
+    `/api/chat/mensajes/${encodeURIComponent(messageId)}/reportar`, accessToken, undefined, 'POST', { motivo },
   );
 }

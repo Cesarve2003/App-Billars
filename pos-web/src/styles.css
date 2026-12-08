@@ -258,6 +258,26 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .feed-actions .danger-button, .feed-actions .secondary-button { margin: 0; }
 .feed-withdrawn { color: #ff9f91 !important; font-weight: 700; }
 .feed-withdraw-panel { grid-column: 1 / -1; max-width: 680px; }
+.chat-moderation-page { display: grid; gap: 28px; }
+.chat-admin-list, .chat-report-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; }
+.chat-admin-message, .chat-report-card { min-width: 0; }
+.chat-admin-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
+.chat-admin-author { display: flex; align-items: center; gap: 10px; }
+.chat-admin-author > img, .chat-admin-author > span { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; }
+.chat-admin-author > span { display: grid; place-items: center; color: #111214; background: var(--info); font-size: .72rem; font-weight: 900; }
+.chat-admin-author strong, .chat-admin-author small, .chat-report-card strong, .chat-report-card small { display: block; }
+.chat-admin-author small, .chat-report-card small { color: var(--muted); margin-top: 3px; }
+.chat-message-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.chat-admin-message > p { white-space: pre-wrap; line-height: 1.5; }
+.chat-message-withdrawn { opacity: .72; }
+.chat-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.chat-inline-actions button, .chat-moderation-forms button, .chat-report-resolution button { margin: 0; }
+.chat-moderation-forms { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.chat-moderation-forms > div, .chat-report-resolution { display: grid; gap: 8px; }
+.chat-moderation-forms label, .chat-report-resolution label, .chat-report-filter { display: grid; gap: 5px; color: var(--muted); font-size: .72rem; font-weight: 700; }
+.chat-report-filter { min-width: 150px; }
+.chat-report-card blockquote { margin: 12px 0; padding: 10px 12px; border-left: 3px solid var(--gold); color: var(--muted); background: rgba(245, 196, 81, .05); }
+.chat-report-resolution { margin-top: 12px; }
 .cash-open { max-width: 520px; }
 .cash-open p, .cash-summary small, .cash-movements { color: var(--muted); }
 .cash-open label, .operation-panel label { display: grid; gap: 7px; margin-top: 14px; }
