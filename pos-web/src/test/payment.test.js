@@ -41,6 +41,21 @@ describe('utilidades de cobro', () => {
     vi.unstubAllGlobals();
   });
 
+  it('genera un UUID v4 válido sin randomUUID (contexto no seguro por IP)', () => {
+    vi.stubGlobal('crypto', {
+      getRandomValues: (bytes) => {
+        for (let index = 0; index < bytes.length; index += 1) bytes[index] = index;
+        return bytes;
+      },
+    });
+    expect(newIdempotencyKey()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    vi.unstubAllGlobals();
+
+    vi.stubGlobal('crypto', undefined);
+    expect(newIdempotencyKey()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    vi.unstubAllGlobals();
+  });
+
   it('reparte centavos y construye un cobro mixto por jugador', () => {
     expect(splitEqually(1000, [{ id: 'ana' }, { id: 'luis' }, { id: 'maria' }])).toEqual({
       ana: 334, luis: 333, maria: 333,
