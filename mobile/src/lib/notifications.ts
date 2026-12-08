@@ -6,7 +6,7 @@ import { Platform } from 'react-native';
 import { deactivateNotificationDevice, registerNotificationDevice } from './api';
 
 const TOKEN_STORAGE_KEY = 'app-billars-fcm-token';
-const CHANNEL_ID = 'tiempo-mesa';
+const CHANNEL_ID = 'tiempo-mesa-v2';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -52,7 +52,6 @@ async function configureAndroidChannel() {
     importance: AndroidImportance.MAX,
     vibrationPattern: [0, 300, 180, 300],
     lightColor: '#F5C451',
-    sound: 'default',
   });
 }
 

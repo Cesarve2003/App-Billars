@@ -146,7 +146,7 @@ function buildFcmMessage(delivery) {
     },
     android: {
       priority: 'high', collapseKey: `sesion-${delivery.sesion_id}-dos-minutos`,
-      notification: { channelId: 'tiempo-mesa', sound: 'default', tag: `sesion-${delivery.sesion_id}-dos-minutos` },
+      notification: { channelId: 'tiempo-mesa-v2', sound: 'default', tag: `sesion-${delivery.sesion_id}-dos-minutos` },
     },
   };
 }

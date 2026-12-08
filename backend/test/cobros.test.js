@@ -229,7 +229,7 @@ test('registra dispositivos y despacha una sola alerta FCM al cruzar dos minutos
     () => new Date('2026-12-07T20:02:32.000Z'));
   assert.equal(secondDispatch.enviadas, 1);
   const successfulMessage = sentMessages.findLast((message) => message.token === fcmToken);
-  assert.equal(successfulMessage.android.notification.channelId, 'tiempo-mesa');
+  assert.equal(successfulMessage.android.notification.channelId, 'tiempo-mesa-v2');
   assert.equal(successfulMessage.data.sesion_id, programmedSession);
   const deliveryState = await context.db.query(`SELECT e.estado,e.intentos,e.fcm_mensaje_id,d.token
     FROM notificaciones_entregas e JOIN dispositivos_notificacion d ON d.id=e.dispositivo_id`);
