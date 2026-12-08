@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   acknowledgeTimeAlert, ApiError, getAccount, getPendingTimeAlerts, logoutStaff, refreshStaffSession,
 } from './api.js';
@@ -15,7 +15,13 @@ import ChangePasswordPage from './components/ChangePasswordPage.jsx';
 import StaffPage from './components/StaffPage.jsx';
 import FeedPage from './components/FeedPage.jsx';
 import ChatModerationPage from './components/ChatModerationPage.jsx';
+import NotificationCenter from './components/NotificationCenter.jsx';
+import ToastStack from './components/ToastStack.jsx';
 import { connectPosSocket } from './realtime.js';
+import {
+  MAX_NOTIFICACIONES, MAX_TOASTS, DURACION_TOAST_MS, DURACION_TOAST_CRITICO_MS,
+  crearNotificacion, notificacionDesdeAlerta, notificacionDesdeEvento,
+} from './notifications.js';
 
 export default function App({ socketFactory = connectPosSocket }) {
   const [auth, setAuth] = useState({ loading: true, token: '', user: null });
@@ -28,15 +34,56 @@ export default function App({ socketFactory = connectPosSocket }) {
   const [screen, setScreen] = useState('mesas');
   const [socketStatus, setSocketStatus] = useState('disconnected');
   const [timeAlerts, setTimeAlerts] = useState([]);
+  const [notificaciones, setNotificaciones] = useState([]);
+  const [toasts, setToasts] = useState([]);
   const [acknowledgingAlert, setAcknowledgingAlert] = useState(false);
   const [realtimeRevision, setRealtimeRevision] = useState({ tables: 0, history: 0, account: 0, feed: 0, chat: 0 });
   const abortRef = useRef(null);
   const realtimeAbortRef = useRef(null);
   const activeSessionRef = useRef('');
+  const notificacionesVistas = useRef(new Set());
+  const toastTimers = useRef(new Set());
+
+  const dismissToast = useCallback((id) => {
+    setToasts((current) => current.map((toast) => (toast.id === id ? { ...toast, saliendo: true } : toast)));
+    const timer = setTimeout(() => {
+      setToasts((current) => current.filter((toast) => toast.id !== id));
+      toastTimers.current.delete(timer);
+    }, 220);
+    toastTimers.current.add(timer);
+  }, []);
+
+  const registrarNotificacion = useCallback((notificacion) => {
+    if (!notificacion || notificacionesVistas.current.has(notificacion.id)) return;
+    notificacionesVistas.current.add(notificacion.id);
+    setNotificaciones((current) => [notificacion, ...current].slice(0, MAX_NOTIFICACIONES));
+    const duracion = notificacion.tono === 'danger' || notificacion.tipo === 'tiempo'
+      ? DURACION_TOAST_CRITICO_MS : DURACION_TOAST_MS;
+    setToasts((current) => [{ ...notificacion, duracion }, ...current].slice(0, MAX_TOASTS));
+    const timer = setTimeout(() => {
+      dismissToast(notificacion.id);
+      toastTimers.current.delete(timer);
+    }, duracion);
+    toastTimers.current.add(timer);
+  }, [dismissToast]);
+
+  const marcarTodasLeidas = useCallback(() => {
+    setNotificaciones((current) => current.map((notificacion) => (
+      notificacion.leida ? notificacion : { ...notificacion, leida: true }
+    )));
+  }, []);
+
+  const marcarLeida = useCallback((id) => {
+    setNotificaciones((current) => current.map((notificacion) => (
+      notificacion.id === id ? { ...notificacion, leida: true } : notificacion
+    )));
+  }, []);
 
   useEffect(() => () => {
     abortRef.current?.abort();
     realtimeAbortRef.current?.abort();
+    for (const timer of toastTimers.current) clearTimeout(timer);
+    toastTimers.current.clear();
   }, []);
   useEffect(() => { activeSessionRef.current = activeSessionId; }, [activeSessionId]);
   useEffect(() => {
@@ -54,10 +101,12 @@ export default function App({ socketFactory = connectPosSocket }) {
     if (!auth.token || auth.user?.requiere_cambio_password) return undefined;
     let active = true;
     getPendingTimeAlerts(auth.token).then((alerts) => {
-      if (active) setTimeAlerts(alerts);
+      if (!active) return;
+      setTimeAlerts(alerts);
+      for (const alerta of alerts) registrarNotificacion(notificacionDesdeAlerta(alerta));
     }).catch(() => undefined);
     return () => { active = false; };
-  }, [auth.token, auth.user?.requiere_cambio_password]);
+  }, [auth.token, auth.user?.requiere_cambio_password, registrarNotificacion]);
   useEffect(() => {
     if (!auth.token || auth.user?.requiere_cambio_password) return undefined;
     const socket = socketFactory(auth.token);
@@ -74,9 +123,15 @@ export default function App({ socketFactory = connectPosSocket }) {
       account: payload.sesion_id && payload.sesion_id === activeSessionRef.current
         ? current.account + 1 : current.account,
     }));
-    socket.on('mesas:actualizadas', refresh);
+    socket.on('mesas:actualizadas', (payload = {}) => {
+      registrarNotificacion(notificacionDesdeEvento('mesas:actualizadas', payload));
+      refresh(payload);
+    });
     socket.on('cuenta:actualizada', refresh);
-    socket.on('pago:exitoso', refresh);
+    socket.on('pago:exitoso', (payload = {}) => {
+      registrarNotificacion(notificacionDesdeEvento('pago:exitoso', payload));
+      refresh(payload);
+    });
     socket.on('feed:actualizado', () => setRealtimeRevision((current) => ({
       ...current, history: current.history + 1, feed: current.feed + 1,
     })));
@@ -89,6 +144,7 @@ export default function App({ socketFactory = connectPosSocket }) {
           id: payload.alerta_id, sesion_id: payload.sesion_id, numero_mesa: Number(payload.numero_mesa),
           segundos_restantes: Number(payload.segundos_restantes), creado_en: new Date().toISOString(),
         }]);
+      registrarNotificacion(notificacionDesdeEvento('sesion:alerta-dos-minutos', payload));
       playTimeAlertSound();
       refresh(payload);
     });
@@ -96,7 +152,7 @@ export default function App({ socketFactory = connectPosSocket }) {
       socket.disconnect();
       setSocketStatus('disconnected');
     };
-  }, [auth.token, auth.user?.requiere_cambio_password, socketFactory]);
+  }, [auth.token, auth.user?.requiere_cambio_password, socketFactory, registrarNotificacion]);
   useEffect(() => {
     if (!realtimeRevision.account || !activeSessionId || !auth.token) return undefined;
     realtimeAbortRef.current?.abort();
@@ -114,8 +170,17 @@ export default function App({ socketFactory = connectPosSocket }) {
     return () => controller.abort();
   }, [realtimeRevision.account, activeSessionId, auth.token]);
 
-  function applyAuthentication(result) {
+  function applyAuthentication(result, { anunciar = false } = {}) {
     setAuth({ loading: false, token: result.access_token, user: result.usuario });
+    if (anunciar) {
+      registrarNotificacion(crearNotificacion({
+        id: `sesion:${Date.now()}`,
+        tipo: 'seguridad',
+        tono: 'gold',
+        titulo: 'Sesión iniciada',
+        descripcion: `Bienvenido, ${result.usuario.nombre}.`,
+      }));
+    }
   }
 
   function handleExpired() {
@@ -126,6 +191,7 @@ export default function App({ socketFactory = connectPosSocket }) {
     try { await logoutStaff(); } catch { /* La sesión local se cierra aunque la red falle. */ }
     setAuth({ loading: false, token: '', user: null });
     setAccount(null); setPaymentResult(null); setTimeAlerts([]); setScreen('mesas');
+    setNotificaciones([]); setToasts([]); notificacionesVistas.current.clear();
   }
 
   async function acknowledgeCurrentTimeAlert() {
@@ -135,6 +201,7 @@ export default function App({ socketFactory = connectPosSocket }) {
     try {
       await acknowledgeTimeAlert(auth.token, current.id);
       setTimeAlerts((alerts) => alerts.filter((alert) => alert.id !== current.id));
+      marcarLeida(`alerta:${current.id}`);
     } catch (requestError) {
       setError(requestError instanceof ApiError ? requestError
         : new ApiError(0, 'RED_INDISPONIBLE', 'No se pudo reconocer la alerta de tiempo.'));
@@ -180,7 +247,7 @@ export default function App({ socketFactory = connectPosSocket }) {
     && paymentResult?.cuenta?.estado_sesion === 'FINALIZADA';
 
   if (auth.loading) return <main className="login-shell"><div className="card empty-state">Restaurando sesión segura…</div></main>;
-  if (!auth.token) return <LoginPage onAuthenticated={applyAuthentication} />;
+  if (!auth.token) return <LoginPage onAuthenticated={(result) => applyAuthentication(result, { anunciar: true })} />;
   if (auth.user.requiere_cambio_password) return <ChangePasswordPage token={auth.token} user={auth.user}
     onChanged={applyAuthentication} onLogout={handleLogout} />;
 
@@ -203,8 +270,10 @@ export default function App({ socketFactory = connectPosSocket }) {
           {auth.user.rol === 'ADMIN' && <button className={screen === 'personal' ? 'active' : ''} type="button" onClick={() => setScreen('personal')}>Personal</button>}
           <button className={screen === 'configuracion' ? 'active' : ''} type="button" onClick={() => setScreen('configuracion')}>Configuración</button>
         </nav>
-        <div className="active-user"><span><strong>{auth.user.nombre}</strong><small>{auth.user.rol} · {auth.user.establecimiento} · {socketStatus === 'connected' ? 'En vivo' : 'Reconectando'}</small></span><button className="compact-button" type="button" onClick={handleLogout}>Salir</button></div>
+        <div className="active-user"><NotificationCenter notificaciones={notificaciones} onMarcarTodas={marcarTodasLeidas} onMarcarLeida={marcarLeida} /><span><strong>{auth.user.nombre}</strong><small>{auth.user.rol} · {auth.user.establecimiento} · {socketStatus === 'connected' ? 'En vivo' : 'Reconectando'}</small></span><button className="compact-button" type="button" onClick={handleLogout}>Salir</button></div>
       </header>
+
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
       {timeAlerts[0] && <aside className="time-alert-banner" role="alert" aria-live="assertive">
         <div><span className="time-alert-icon" aria-hidden="true">!</span><span><strong>Quedan 2 minutos en Mesa {timeAlerts[0].numero_mesa}</strong>

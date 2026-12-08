@@ -115,6 +115,33 @@ describe('App', () => {
     expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining(`/${alertId}/reconocer`),
       expect.objectContaining({ method: 'POST' }));
   });
+
+  it('convierte un pago en vivo en toast y actualiza el contador de la campana', async () => {
+    const realtime = createRealtimeHarness();
+    const fetchMock = vi.fn(async (url) => {
+      if (url.includes('/auth/refresh')) return jsonResponse({ access_token: 'jwt-notif', usuario: {
+        id: 'user-notif', nombre: 'Cajero', correo: 'cajero@app.local', rol: 'CAJERO',
+        establecimiento: 'App Billars', requiere_cambio_password: false,
+      } });
+      if (url.includes('/mesas/estado')) return jsonResponse({ mesas: [] });
+      if (url.includes('/notificaciones/alertas-pos')) return jsonResponse({ alertas: [] });
+      throw new Error(`URL inesperada: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(<App socketFactory={realtime.factory} />);
+    expect(await screen.findByText('0 mesas activas')).toBeInTheDocument();
+
+    realtime.emit('pago:exitoso', {
+      evento_id: 'evento-pago-1', pago_id: 'pago-1', numero_comprobante: 'REC-020',
+      monto_centavos: 500, sesion_id: 'sesion-x',
+    });
+
+    expect(await screen.findByText('Pago registrado')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Notificaciones, 1 sin leer' }));
+    await user.click(screen.getByRole('button', { name: 'Marcar todas como leídas' }));
+    expect(screen.getByRole('button', { name: 'Notificaciones' })).toBeInTheDocument();
+  });
 });
 
 function jsonResponse(body, status = 200) {
