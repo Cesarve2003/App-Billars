@@ -1,12 +1,13 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
 import { StateMessage } from '@/components/StateMessage';
 import { useClientData } from '@/context/client-data';
 import { useSession } from '@/context/session';
 import { API_URL, cancelTournamentRegistration, getFeed, registerTournament } from '@/lib/api';
+import { isPublicationVisible, nextPublicationBoundary } from '@/lib/feed';
 import { colors, spacing } from '@/theme';
 import type { FeedPublication } from '@/types';
 
@@ -16,6 +17,9 @@ export default function FeedScreen() {
   const { session } = useSession();
   const { feedRevision } = useClientData();
   const [records, setRecords] = useState<FeedPublication[]>([]);
+  const [now, setNow] = useState(() => Date.now());
+  const [serverOffset, setServerOffset] = useState(0);
+  const requestSequence = useRef(0);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -23,15 +27,41 @@ export default function FeedScreen() {
   const [feedback, setFeedback] = useState<{ publicationId: string; error: boolean; message: string } | null>(null);
   const load = useCallback(async () => {
     if (!session) return;
+    const sequence = ++requestSequence.current;
     setLoading(true);
+    setNow(Date.now());
     try {
-      setRecords((await getFeed(session.accessToken)).publicaciones);
+      const response = await getFeed(session.accessToken);
+      if (sequence !== requestSequence.current) return;
+      const receivedAt = Date.now();
+      const serverTime = Date.parse(response.hora_servidor ?? '');
+      setServerOffset(Number.isFinite(serverTime) ? serverTime - receivedAt : 0);
+      setNow(receivedAt);
+      setRecords(response.publicaciones);
       setError(null);
     } catch (requestError) {
+      if (sequence !== requestSequence.current) return;
       setError(requestError instanceof Error ? requestError.message : 'No se pudo consultar el feed.');
-    } finally { setLoading(false); }
+    } finally { if (sequence === requestSequence.current) setLoading(false); }
   }, [session]);
-  useFocusEffect(useCallback(() => { if (feedRevision >= 0) void load(); }, [load, feedRevision]));
+  useFocusEffect(useCallback(() => {
+    if (feedRevision >= 0) void load();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void load();
+    });
+    // Respaldo si se perdió el evento de retiro o una publicación programada entra en vigencia.
+    const timer = setInterval(() => { if (AppState.currentState === 'active') void load(); }, 30_000);
+    return () => { subscription.remove(); clearInterval(timer); requestSequence.current += 1; };
+  }, [load, feedRevision]));
+
+  useEffect(() => {
+    const delay = nextPublicationBoundary(records, now + serverOffset);
+    if (delay === null) return;
+    const timer = setTimeout(() => setNow(Date.now()), delay);
+    return () => clearTimeout(timer);
+  }, [records, now, serverOffset]);
+
+  const visibleRecords = records.filter((publication) => isPublicationVisible(publication, now + serverOffset));
 
   async function toggleRegistration(publication: FeedPublication) {
     if (!session || actionId) return;
@@ -56,7 +86,7 @@ export default function FeedScreen() {
     refreshing={loading} onRefresh={load}>
     {error ? <Card><StateMessage title="No se pudo cargar el feed" detail={error} /></Card>
       : loading && !records.length ? <Card><StateMessage loading title="Consultando novedades…" /></Card>
-        : records.length ? records.map((publication) => {
+        : visibleRecords.length ? visibleRecords.map((publication) => {
           const opened = expanded === publication.id;
           const canExpand = publication.contenido.length > 180;
           const content = opened || !canExpand ? publication.contenido : `${publication.contenido.slice(0, 180).trim()}…`;

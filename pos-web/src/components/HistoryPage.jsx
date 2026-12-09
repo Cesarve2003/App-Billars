@@ -86,9 +86,9 @@ export default function HistoryPage({ token, refreshKey = 0 }) {
       </nav>
 
       <form className="card history-filters" onSubmit={applyFilters}>
-        <label>Desde<input aria-label="Historial desde" type="date" value={dates.desde}
+        <label>Desde<input aria-label="Historial desde" type="date" max={dates.hasta || undefined} value={dates.desde}
           onChange={(event) => setDates((current) => ({ ...current, desde: event.target.value }))} /></label>
-        <label>Hasta<input aria-label="Historial hasta" type="date" value={dates.hasta}
+        <label>Hasta<input aria-label="Historial hasta" type="date" min={dates.desde || undefined} value={dates.hasta}
           onChange={(event) => setDates((current) => ({ ...current, hasta: event.target.value }))} /></label>
         <button className="secondary-button">Aplicar fechas</button>
         <button className="compact-button" type="button" onClick={() => {

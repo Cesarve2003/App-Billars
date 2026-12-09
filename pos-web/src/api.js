@@ -204,6 +204,10 @@ export async function getPublications(token, filters = {}) {
   return authorizedJson(`/api/publicaciones?${query}`, token);
 }
 
+export function getConnectedClients(token, signal) {
+  return authorizedJson('/api/clientes/conectados', token, { signal, cache: 'no-store' });
+}
+
 export async function createPublication(token, input, image) {
   return publicationMultipart('/api/publicaciones', token, 'POST', input, image);
 }
@@ -228,6 +232,12 @@ export async function getPublicationImage(token, publicationId) {
 
 export async function getChatMessages(token) {
   return authorizedJson('/api/chat/mensajes?limite=100&offset=0', token);
+}
+
+export async function sendChatMessage(token, contenido) {
+  return (await authorizedJson('/api/chat/mensajes', token, {
+    method: 'POST', body: JSON.stringify({ contenido }),
+  })).mensaje;
 }
 
 export async function getChatReports(token, estado = 'PENDIENTE') {
@@ -315,6 +325,12 @@ export async function stopTableSession(token, sessionId) {
 
 export async function cancelTableSession(token, sessionId, motivo) {
   return sessionAction(token, sessionId, 'cancelar', { motivo });
+}
+
+export function closeAccountWithoutBalance(token, sessionId, input) {
+  return authorizedJson(`/api/sesiones/${encodeURIComponent(sessionId)}/cerrar-sin-saldo`, token, {
+    method: 'POST', body: JSON.stringify(input),
+  });
 }
 
 export async function addTablePlayer(token, sessionId, input) {

@@ -3,7 +3,9 @@ import {
   ApiError, createConfiguredTable, getConfiguredTables, getEstablishmentConfiguration,
   updateConfiguredTable, updateEstablishmentConfiguration,
 } from '../api.js';
-import { formatMoney } from '../payment.js';
+import { centsFromInput, formatMoney } from '../payment.js';
+import NumericInput from './NumericInput.jsx';
+import PhoneInput from './PhoneInput.jsx';
 
 const emptyForm = {
   nombre: '', direccion: '', telefono: '', correo: '', moneda: 'USD',
@@ -70,7 +72,7 @@ export default function ConfigurationPage({ token }) {
         nombre: form.nombre.trim(), direccion: form.direccion.trim() || null,
         telefono: form.telefono.trim() || null, correo: form.correo.trim() || null,
         moneda: form.moneda.trim().toUpperCase(), zona_horaria: form.zona_horaria.trim(),
-        tarifa_hora_centavos: Math.round(Number.parseFloat(form.tarifa) * 100), abierto: form.abierto,
+        tarifa_hora_centavos: centsFromInput(form.tarifa), abierto: form.abierto,
       });
       field('tarifa', (saved.tarifa_hora_centavos / 100).toFixed(2));
       setMessage('Configuración guardada y auditada.');
@@ -117,13 +119,13 @@ export default function ConfigurationPage({ token }) {
         {error && <div className="alert alert-error" role="alert"><strong>{error.status ? `Error ${error.status}` : 'Sin conexión'}</strong><span>{error.message}</span></div>}
         {message && <div className="alert alert-success" role="status">{message}</div>}
         <div className="form-grid">
-          <label>Nombre<input value={form.nombre} onChange={(event) => field('nombre', event.target.value)} required /></label>
-          <label>Tarifa por hora<input type="number" min="0.01" step="0.01" value={form.tarifa} onChange={(event) => field('tarifa', event.target.value)} required /></label>
-          <label>Moneda<input maxLength="3" value={form.moneda} onChange={(event) => field('moneda', event.target.value)} required /></label>
-          <label>Zona horaria<input value={form.zona_horaria} onChange={(event) => field('zona_horaria', event.target.value)} required /></label>
-          <label className="wide">Dirección<input value={form.direccion} onChange={(event) => field('direccion', event.target.value)} /></label>
-          <label>Teléfono<input value={form.telefono} onChange={(event) => field('telefono', event.target.value)} /></label>
-          <label>Correo<input type="email" value={form.correo} onChange={(event) => field('correo', event.target.value)} /></label>
+          <label>Nombre<input minLength={2} maxLength={120} value={form.nombre} onChange={(event) => field('nombre', event.target.value)} required /></label>
+          <label>Tarifa por hora<NumericInput min="0.01" max="10000" step="0.01" value={form.tarifa} onChange={(event) => field('tarifa', event.target.value)} required /></label>
+          <label>Moneda<input minLength={3} maxLength={3} pattern="[A-Z]{3}" autoCapitalize="characters" value={form.moneda} onChange={(event) => { if (/^[a-zA-Z]*$/.test(event.target.value)) field('moneda', event.target.value.toUpperCase()); }} required /></label>
+          <label>Zona horaria<input maxLength={80} spellCheck={false} placeholder="America/Guayaquil" value={form.zona_horaria} onChange={(event) => field('zona_horaria', event.target.value)} required /></label>
+          <label className="wide">Dirección<input maxLength={240} autoComplete="street-address" value={form.direccion} onChange={(event) => field('direccion', event.target.value)} /></label>
+          <label>Teléfono<PhoneInput value={form.telefono} onChange={(event) => field('telefono', event.target.value)} /></label>
+          <label>Correo<input type="email" inputMode="email" maxLength={160} autoComplete="email" autoCapitalize="none" spellCheck={false} value={form.correo} onChange={(event) => field('correo', event.target.value)} /></label>
         </div>
         <label className="open-toggle"><input type="checkbox" checked={form.abierto} onChange={(event) => field('abierto', event.target.checked)} /><span>Local abierto para clientes</span></label>
         <button className="primary-button" type="submit" disabled={saving}>{saving ? 'Guardando…' : 'Guardar configuración'}</button>
@@ -132,8 +134,8 @@ export default function ConfigurationPage({ token }) {
       <section className="card configuration-card" aria-labelledby="tables-title">
         <div className="section-heading"><div><span className="eyebrow">Operación</span><h2 id="tables-title">Mesas configuradas</h2></div><span className="status">{tables.length}</span></div>
         <form className="new-table-form" onSubmit={addTable}>
-          <label>Número<input aria-label="Número de nueva mesa" type="number" min="1" max="9999" value={newTable.numero} onChange={(event) => setNewTable((current) => ({ ...current, numero: event.target.value }))} required /></label>
-          <label>Nombre opcional<input aria-label="Nombre de nueva mesa" value={newTable.nombre} onChange={(event) => setNewTable((current) => ({ ...current, nombre: event.target.value }))} /></label>
+          <label>Número<NumericInput aria-label="Número de nueva mesa" min="1" max="9999" value={newTable.numero} onChange={(event) => setNewTable((current) => ({ ...current, numero: event.target.value }))} required /></label>
+          <label>Nombre opcional<input aria-label="Nombre de nueva mesa" maxLength={80} value={newTable.nombre} onChange={(event) => setNewTable((current) => ({ ...current, nombre: event.target.value }))} /></label>
           <button className="secondary-button" type="submit">Agregar mesa</button>
         </form>
         <div className="table-list">
@@ -149,7 +151,7 @@ export default function ConfigurationPage({ token }) {
           ))}
           {!tables.length && <p className="muted">Todavía no hay mesas configuradas.</p>}
         </div>
-        <p className="snapshot-note">Tarifa vigente: {formatMoney(Math.round(Number.parseFloat(form.tarifa || 0) * 100))} por hora. Las sesiones abiertas conservan su tarifa original.</p>
+        <p className="snapshot-note">Tarifa vigente: {formatMoney(centsFromInput(form.tarifa))} por hora. Las sesiones abiertas conservan su tarifa original.</p>
       </section>
     </div>
   );

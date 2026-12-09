@@ -5,6 +5,7 @@ import {
   registerSessionConsumption, resumeTableSession, stopTableSession,
 } from '../api.js';
 import { formatDuration, formatMoney } from '../payment.js';
+import NumericInput from './NumericInput.jsx';
 
 function normalizeError(error) {
   return error instanceof ApiError ? error : new ApiError(0, 'RED_INDISPONIBLE', 'No se pudo conectar con el servidor.');
@@ -67,6 +68,10 @@ export default function TablesPage({ token, onCharge = () => {}, refreshKey = 0 
   async function submitOpening(event) {
     event.preventDefault();
     const aliases = openForm.jugadores.split(',').map((alias) => alias.trim()).filter(Boolean);
+    if (aliases.some((alias) => alias.length > 60)) {
+      setError(new ApiError(400, 'ALIAS_INVALIDO', 'Cada alias admite hasta 60 caracteres.'));
+      return;
+    }
     const registeredClient = registeredClients.find((client) => client.id === openForm.clienteId);
     const players = [
       ...(registeredClient ? [{ usuario_id: registeredClient.id, alias: registeredClient.nombre }] : []),
@@ -246,9 +251,9 @@ export default function TablesPage({ token, onCharge = () => {}, refreshKey = 0 
           <div className="section-heading"><div><span className="eyebrow">Nueva sesión</span><h2>Abrir mesa {opening.numero}</h2></div><button className="compact-button" type="button" onClick={() => setOpening(null)}>Cerrar</button></div>
           <div className="form-grid">
             <label>Modalidad<select value={openForm.modalidad} onChange={(event) => setOpenForm((current) => ({ ...current, modalidad: event.target.value }))}><option value="LIBRE">Tiempo libre</option><option value="PROGRAMADA">Tiempo programado</option></select></label>
-            {openForm.modalidad === 'PROGRAMADA' && <label>Duración en minutos<input type="number" min="1" max="1440" value={openForm.minutos} onChange={(event) => setOpenForm((current) => ({ ...current, minutos: event.target.value }))} required /></label>}
+            {openForm.modalidad === 'PROGRAMADA' && <label>Duración en minutos<NumericInput min="1" max="1440" value={openForm.minutos} onChange={(event) => setOpenForm((current) => ({ ...current, minutos: event.target.value }))} required /></label>}
             <label>Cliente con aplicación<select aria-label="Cliente registrado para abrir mesa" value={openForm.clienteId} onChange={(event) => setOpenForm((current) => ({ ...current, clienteId: event.target.value }))}><option value="">Ninguno</option>{availableClients.map((client) => <option key={client.id} value={client.id}>{client.nombre} · {client.correo}</option>)}</select></label>
-            <label className="wide">Otros jugadores ocasionales (separados por coma)<input value={openForm.jugadores} onChange={(event) => setOpenForm((current) => ({ ...current, jugadores: event.target.value }))} placeholder="Ana, Luis" /></label>
+            <label className="wide">Otros jugadores ocasionales (separados por coma)<input maxLength={246} value={openForm.jugadores} onChange={(event) => setOpenForm((current) => ({ ...current, jugadores: event.target.value }))} placeholder="Ana, Luis" /></label>
           </div>
           <button className="primary-button" disabled={!openForm.clienteId && !openForm.jugadores.trim()}>Iniciar sesión</button>
         </form>
@@ -263,7 +268,7 @@ export default function TablesPage({ token, onCharge = () => {}, refreshKey = 0 
             <div className="section-heading"><div><span className="eyebrow">Comanda</span><h2>Agregar bebida a Mesa {table?.numero}</h2></div><button className="compact-button" type="button" onClick={() => setOrderingTableId('')}>Cerrar</button></div>
             {availableProducts.length ? <div className="form-grid">
               <label>Producto<select aria-label="Producto para la mesa" value={order.producto_id} onChange={(event) => setOrder((current) => ({ ...current, producto_id: event.target.value }))} required><option value="">Seleccione</option>{availableProducts.map((product) => <option key={product.id} value={product.id}>{product.nombre} · {formatMoney(product.precio_centavos)} · stock {product.stock}</option>)}</select></label>
-              <label>Cantidad<input aria-label="Cantidad para la mesa" type="number" min="1" max={selectedProduct?.stock ?? 1} value={order.cantidad} onChange={(event) => setOrder((current) => ({ ...current, cantidad: event.target.value }))} required /></label>
+              <label>Cantidad<NumericInput aria-label="Cantidad para la mesa" min="1" max={Math.min(selectedProduct?.stock ?? 1, 1000)} value={order.cantidad} onChange={(event) => setOrder((current) => ({ ...current, cantidad: event.target.value }))} required /></label>
               <button className="primary-button" disabled={!order.producto_id}>Agregar a la cuenta</button>
             </div> : <p className="muted">No hay productos activos con stock. Registre una entrada desde Catálogo.</p>}
           </form>
@@ -296,7 +301,7 @@ export default function TablesPage({ token, onCharge = () => {}, refreshKey = 0 
           <form className="card operation-panel action-dialog" onSubmit={submitAction}>
             <div className="section-heading"><div><span className="eyebrow">Acción de Mesa {table?.numero}</span><h2>{titles[pendingAction.type]}</h2></div><button className="compact-button" type="button" onClick={() => setPendingAction(null)}>Cerrar</button></div>
             <div className="form-grid">
-              {needsMinutes && <label>{pendingAction.type === 'extend' ? 'Minutos para extender' : 'Duración programada en minutos'}<input aria-label="Minutos de la acción" type="number" min="1" max="1440" value={actionForm.minutos} onChange={(event) => setActionForm((current) => ({ ...current, minutos: event.target.value }))} required /></label>}
+              {needsMinutes && <label>{pendingAction.type === 'extend' ? 'Minutos para extender' : 'Duración programada en minutos'}<NumericInput aria-label="Minutos de la acción" min="1" max="1440" value={actionForm.minutos} onChange={(event) => setActionForm((current) => ({ ...current, minutos: event.target.value }))} required /></label>}
               <label className="wide">Motivo obligatorio<textarea aria-label="Motivo de la acción" minLength="3" maxLength="500" value={actionForm.motivo} onChange={(event) => setActionForm((current) => ({ ...current, motivo: event.target.value }))} required /></label>
             </div>
             <button className={pendingAction.type === 'cancel' ? 'danger-button' : 'primary-button'} type="submit">Confirmar acción</button>
@@ -309,9 +314,9 @@ export default function TablesPage({ token, onCharge = () => {}, refreshKey = 0 
           <div className="section-heading"><div><span className="eyebrow">Jugadores</span><h2>Agregar jugador a una mesa</h2></div></div>
           <div className="form-grid">
             <label>Mesa<select value={selectedPlayerTableId} onChange={(event) => setPlayerTableId(event.target.value)}>{playerTables.map((table) => <option key={table.id} value={table.id}>Mesa {table.numero}</option>)}</select></label>
-            <label>Buscar cliente con aplicación<input value={clientQuery} onChange={(event) => setClientQuery(event.target.value)} placeholder="Nombre o correo" /></label>
+            <label>Buscar cliente con aplicación<input type="search" maxLength={120} value={clientQuery} onChange={(event) => setClientQuery(event.target.value)} placeholder="Nombre o correo" /></label>
             <label>Cliente registrado<select aria-label="Cliente registrado" value={selectedClientId} onChange={(event) => setSelectedClientId(event.target.value)}><option value="">Seleccione</option>{visibleClients.map((client) => <option key={client.id} value={client.id}>{client.nombre} · {client.correo}</option>)}</select><button className="compact-button nested-button" type="button" disabled={!selectedClientId || !selectedPlayerTableId} onClick={() => addRegisteredPlayer(tables.find((table) => table.id === selectedPlayerTableId))}>Asignar cliente</button></label>
-            <label>Nombre o alias ocasional<input aria-label="Nuevo jugador" value={newPlayer} onChange={(event) => setNewPlayer(event.target.value)} /><button className="compact-button nested-button" type="button" disabled={!newPlayer.trim() || !selectedPlayerTableId} onClick={() => addOccasionalPlayer(tables.find((table) => table.id === selectedPlayerTableId))}>Agregar ocasional</button></label>
+            <label>Nombre o alias ocasional<input aria-label="Nuevo jugador" minLength={1} maxLength={60} value={newPlayer} onChange={(event) => setNewPlayer(event.target.value)} /><button className="compact-button nested-button" type="button" disabled={!newPlayer.trim() || !selectedPlayerTableId} onClick={() => addOccasionalPlayer(tables.find((table) => table.id === selectedPlayerTableId))}>Agregar ocasional</button></label>
           </div>
         </section>
       )}

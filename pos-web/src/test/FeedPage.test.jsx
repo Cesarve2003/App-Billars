@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import FeedPage from '../components/FeedPage.jsx';
@@ -15,7 +15,7 @@ const publication = {
 };
 
 describe('FeedPage', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
   it('permite al cajero publicar un torneo con imagen y vigencia', async () => {
     const user = userEvent.setup();
     let saved = false;
@@ -44,14 +44,15 @@ describe('FeedPage', () => {
     expect(screen.getByRole('heading', { name: 'Preinscritos' })).toBeInTheDocument();
     expect(screen.getByText('Ana Jugadora')).toBeInTheDocument();
     expect(screen.getByText('Luis Competidor')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Retirar' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Eliminar del feed' })).not.toBeInTheDocument();
   });
 
-  it('permite al ADMIN retirar con motivo y conserva el registro', async () => {
+  it('permite al ADMIN eliminar con confirmación y conserva el registro solo en el historial', async () => {
     const user = userEvent.setup();
     let current = publication;
     const fetchMock = vi.fn(async (_url, options = {}) => {
       if (options.method === 'POST') {
+        expect(JSON.parse(options.body)).toEqual({ version: 1, motivo: 'Torneo cancelado' });
         current = { ...publication, estado: 'RETIRADA', vigente: false, version: 2,
           motivo_retiro: 'Torneo cancelado' };
         return jsonResponse({ publicacion: current });
@@ -61,10 +62,54 @@ describe('FeedPage', () => {
     vi.stubGlobal('fetch', fetchMock);
     render(<FeedPage token="jwt" role="ADMIN" />);
     await screen.findByRole('heading', { name: 'Torneo relámpago' });
-    await user.click(screen.getByRole('button', { name: 'Retirar' }));
-    await user.type(screen.getByLabelText('Motivo obligatorio'), 'Torneo cancelado');
-    await user.click(screen.getByRole('button', { name: 'Confirmar retiro' }));
-    await waitFor(() => expect(screen.getByText(/Retirada: Torneo cancelado/)).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Eliminar del feed' }));
+    await user.clear(screen.getByLabelText('Motivo de eliminación'));
+    await user.type(screen.getByLabelText('Motivo de eliminación'), 'Torneo cancelado');
+    await user.click(screen.getByRole('button', { name: 'Confirmar eliminación' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Torneo relámpago' })).not.toBeInTheDocument());
+    await user.click(screen.getByLabelText(/Mostrar historial/));
+    expect(await screen.findByText(/Eliminada: Torneo cancelado/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Eliminar del feed' })).not.toBeInTheDocument();
+  });
+
+  it('cancelar la confirmación no elimina la publicación', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async () => jsonResponse({ publicaciones: [publication] }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<FeedPage token="jwt" role="ADMIN" />);
+    await screen.findByRole('heading', { name: 'Torneo relámpago' });
+    await user.click(screen.getByRole('button', { name: 'Eliminar del feed' }));
+    await user.click(screen.getByRole('button', { name: 'Cancelar', exact: true }));
+    expect(screen.queryByRole('button', { name: 'Confirmar eliminación' })).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('heading', { name: 'Torneo relámpago' })).toBeInTheDocument();
+  });
+
+  it('no oculta una publicación si el servidor rechaza la eliminación por versión obsoleta', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('fetch', vi.fn(async (_url, options = {}) => options.method === 'POST'
+      ? jsonResponse({ error: { code: 'PUBLICACION_CAMBIO', message: 'La publicación cambió. Actualice antes de retirarla.' } }, 409)
+      : jsonResponse({ publicaciones: [publication] })));
+    render(<FeedPage token="jwt" role="ADMIN" />);
+    await screen.findByRole('heading', { name: 'Torneo relámpago' });
+    await user.click(screen.getByRole('button', { name: 'Eliminar del feed' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar eliminación' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('La publicación cambió.');
+    expect(screen.getByRole('heading', { name: 'Torneo relámpago' })).toBeInTheDocument();
+  });
+
+  it('oculta automáticamente al vencer aunque el servidor la hubiera marcado vigente', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-08T12:00:00Z'));
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ publicaciones: [{ ...publication,
+      vigente_hasta: '2026-12-08T12:00:01Z' }], hora_servidor: '2026-12-08T12:00:00Z' })));
+    await act(async () => { render(<FeedPage token="jwt" role="ADMIN" />); });
+    expect(screen.getByRole('heading', { name: 'Torneo relámpago' })).toBeInTheDocument();
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    expect(screen.queryByRole('heading', { name: 'Torneo relámpago' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(/Mostrar historial/));
+    expect(screen.getByText('EXPIRADA')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Torneo relámpago' })).toBeInTheDocument();
   });
 });
 

@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { assert } from '../errors.js';
 import { hashPassword, verifyPassword } from './passwords.js';
+import { deactivateDevice } from './dispositivos.js';
 
 const ACCESS_TTL = '15m';
 const REFRESH_DAYS = 30;
@@ -109,6 +110,29 @@ export async function logout(pool, refreshToken, clock = () => new Date()) {
   await pool.query(`UPDATE sesiones_refresh SET revocado_en=COALESCE(revocado_en,$1),
     motivo_revocacion=COALESCE(motivo_revocacion,'CIERRE_SESION') WHERE token_hash=$2`,
   [clock(), tokenHash(refreshToken)]);
+}
+
+export async function logoutClient(pool, input, clock = () => new Date()) {
+  const client = await pool.connect();
+  const now = clock();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(`SELECT sr.id,sr.usuario_id,sr.establecimiento_id
+      FROM sesiones_refresh sr JOIN usuarios_establecimientos ue ON ue.usuario_id=sr.usuario_id
+        AND ue.establecimiento_id=sr.establecimiento_id AND ue.rol='CLIENTE'
+      WHERE sr.token_hash=$1 AND sr.revocado_en IS NULL AND sr.expira_en>$2 FOR UPDATE OF sr`,
+    [tokenHash(input.refresh_token), now]);
+    if (rows[0]) {
+      const session = rows[0];
+      await client.query(`UPDATE sesiones_refresh SET revocado_en=$1,motivo_revocacion='CIERRE_SESION'
+        WHERE id=$2`, [now, session.id]);
+      if (input.token_notificacion) {
+        await deactivateDevice(client, { userId: session.usuario_id, tenantId: session.establecimiento_id },
+          input.token_notificacion, now);
+      }
+    }
+    await client.query('COMMIT');
+  } catch (error) { await rollback(client); throw error; } finally { client.release(); }
 }
 
 export async function changePassword(pool, jwtConfig, { actor, input, metadata }, clock = () => new Date()) {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   ApiError, createPublication, getPublicationImage, getPublications, updatePublication, withdrawPublication,
 } from '../api.js';
+import { publicationState } from '../feed.js';
 
 const typeNames = { NOTICIA: 'Noticia', PROMOCION: 'Promoción', TORNEO: 'Torneo' };
 
@@ -20,6 +21,10 @@ export default function FeedPage({ token, role, refreshKey = 0 }) {
   const [editing, setEditing] = useState(null);
   const [withdraw, setWithdraw] = useState(null);
   const [withdrawReason, setWithdrawReason] = useState('');
+  const [withdrawError, setWithdrawError] = useState('');
+  const [showHistory, setShowHistory] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const [serverOffset, setServerOffset] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -28,7 +33,12 @@ export default function FeedPage({ token, role, refreshKey = 0 }) {
   async function load() {
     setLoading(true);
     try {
-      setRecords((await getPublications(token)).publicaciones ?? []);
+      const response = await getPublications(token);
+      const receivedAt = Date.now();
+      const serverTime = Date.parse(response.hora_servidor ?? '');
+      setNow(receivedAt);
+      setServerOffset(Number.isFinite(serverTime) ? serverTime - receivedAt : 0);
+      setRecords(response.publicaciones ?? []);
       setError(null);
     } catch (requestError) {
       setError(normalizeError(requestError, 'No se pudieron consultar las publicaciones.'));
@@ -36,6 +46,10 @@ export default function FeedPage({ token, role, refreshKey = 0 }) {
   }
 
   useEffect(() => { load(); }, [token, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   function update(field, value) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -44,17 +58,25 @@ export default function FeedPage({ token, role, refreshKey = 0 }) {
 
   async function submit(event) {
     event.preventDefault();
-    setSaving(true); setError(null); setMessage('');
+    setError(null); setMessage('');
+    const start = new Date(form.vigente_desde);
+    const end = new Date(form.vigente_hasta);
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) {
+      setError(new ApiError(400, 'VIGENCIA_INVALIDA', 'La fecha final debe ser posterior a la fecha inicial.'));
+      return;
+    }
+    setSaving(true);
     const input = {
       tipo: form.tipo, titulo: form.titulo.trim(), contenido: form.contenido.trim(),
-      vigente_desde: new Date(form.vigente_desde).toISOString(),
-      vigente_hasta: new Date(form.vigente_hasta).toISOString(),
+      vigente_desde: start.toISOString(),
+      vigente_hasta: end.toISOString(),
       ...(editing ? { version: editing.version } : {}),
     };
     try {
       if (editing) await updatePublication(token, editing.id, input, form.imagen);
       else await createPublication(token, input, form.imagen);
-      setMessage(editing ? 'Publicación actualizada.' : 'Publicación creada y enviada al feed.');
+      setMessage(editing ? 'Publicación actualizada.' : start.getTime() > Date.now() + serverOffset
+        ? 'Publicación programada. Aparecerá durante la vigencia indicada.' : 'Publicación creada y enviada al feed.');
       setEditing(null); setForm(initialForm());
       await load();
     } catch (requestError) {
@@ -74,16 +96,21 @@ export default function FeedPage({ token, role, refreshKey = 0 }) {
 
   async function confirmWithdraw(event) {
     event.preventDefault();
-    if (!withdraw || withdrawReason.trim().length < 3) return;
-    setSaving(true); setError(null);
+    if (!withdraw || saving || withdrawReason.trim().length < 3) return;
+    setSaving(true); setWithdrawError('');
     try {
       await withdrawPublication(token, withdraw.id, { version: withdraw.version, motivo: withdrawReason.trim() });
-      setWithdraw(null); setWithdrawReason(''); setMessage('Publicación retirada del feed.');
+      setRecords((current) => current.filter((publication) => publication.id !== withdraw.id));
+      if (editing?.id === withdraw.id) { setEditing(null); setForm(initialForm()); }
+      setWithdraw(null); setWithdrawReason(''); setMessage('Publicación eliminada del feed.');
       await load();
     } catch (requestError) {
-      setError(normalizeError(requestError, 'No se pudo retirar la publicación.'));
+      setWithdrawError(normalizeError(requestError, 'No se pudo eliminar la publicación.').message);
     } finally { setSaving(false); }
   }
+
+  const visibleRecords = records.filter((publication) => showHistory
+    || ['VISIBLE', 'PROGRAMADA'].includes(publicationState(publication, now + serverOffset)));
 
   return <div className="feed-admin-page">
     <form className="card feed-editor" onSubmit={submit}>
@@ -99,11 +126,12 @@ export default function FeedPage({ token, role, refreshKey = 0 }) {
           onChange={(event) => update('titulo', event.target.value)} /></label>
         <label>Visible desde<input type="datetime-local" value={form.vigente_desde} required
           onChange={(event) => update('vigente_desde', event.target.value)} /></label>
-        <label>Visible hasta<input type="datetime-local" value={form.vigente_hasta} required
+        <label>Visible hasta<input type="datetime-local" value={form.vigente_hasta} required min={form.vigente_desde}
           onChange={(event) => update('vigente_hasta', event.target.value)} /></label>
         <label className="wide">Contenido<textarea value={form.contenido} minLength="3" maxLength="5000" required rows="6"
           onChange={(event) => update('contenido', event.target.value)} /></label>
       </div>
+      <p className="feed-validity-help">La publicación solo aparece entre estas fechas y se oculta automáticamente al vencer.</p>
       <label className="file-picker" htmlFor="publication-image"><span>{form.imagen ? 'Cambiar imagen' : editing ? 'Reemplazar imagen (opcional)' : 'Agregar imagen (opcional)'}</span>
         <small>{form.imagen?.name ?? 'JPEG, PNG o WebP.'}</small></label>
       <input id="publication-image" aria-label="Imagen de la publicación" className="visually-hidden" type="file" accept="image/*"
@@ -117,28 +145,36 @@ export default function FeedPage({ token, role, refreshKey = 0 }) {
     <section className="feed-records">
       <div className="section-heading"><div><span className="eyebrow">Administración</span><h2>Publicaciones</h2></div>
         <button className="compact-button" type="button" onClick={load} disabled={loading}>Actualizar</button></div>
+      <label className="feed-history-toggle"><input type="checkbox" checked={showHistory}
+        onChange={(event) => setShowHistory(event.target.checked)} />Mostrar historial (expiradas y eliminadas)</label>
       {loading && !records.length ? <div className="card empty-state">Consultando publicaciones…</div>
-        : records.length ? <div className="feed-admin-grid">{records.map((publication) => <article className="card feed-admin-card" key={publication.id}>
+        : visibleRecords.length ? <div className="feed-admin-grid">{visibleRecords.map((publication) => <article className="card feed-admin-card" key={publication.id}>
           {publication.imagen_url && <ProtectedImage token={token} publication={publication} />}
           <div className="feed-card-heading"><span className={`feed-type feed-type-${publication.tipo.toLowerCase()}`}>{typeNames[publication.tipo]}</span>
-            <span className={`status ${publication.vigente ? 'status-live' : ''}`}>{publication.estado === 'RETIRADA' ? 'RETIRADA' : publication.vigente ? 'VISIBLE' : new Date(publication.vigente_desde) > new Date() ? 'PROGRAMADA' : 'EXPIRADA'}</span></div>
+            <span className={`status ${publicationState(publication, now + serverOffset) === 'VISIBLE' ? 'status-live' : ''}`}>{publicationState(publication, now + serverOffset)}</span></div>
           <h3>{publication.titulo}</h3><p>{publication.contenido}</p>
           {publication.tipo === 'TORNEO' && <TournamentParticipants publication={publication} />}
           <small>Vigencia: {formatDate(publication.vigente_desde)} — {formatDate(publication.vigente_hasta)}</small>
           <small>Autor: {publication.autor} · versión {publication.version}</small>
-          {publication.motivo_retiro && <p className="feed-withdrawn">Retirada: {publication.motivo_retiro}</p>}
-          {publication.estado === 'PUBLICADA' && <div className="feed-actions"><button className="secondary-button" type="button" onClick={() => beginEdit(publication)}>Editar</button>
-            {role === 'ADMIN' && <button className="danger-button" type="button" onClick={() => { setWithdraw(publication); setWithdrawReason(''); }}>Retirar</button>}</div>}
-        </article>)}</div> : <div className="card empty-state">No existen publicaciones.</div>}
+          {publication.motivo_retiro && <p className="feed-withdrawn">Eliminada: {publication.motivo_retiro}</p>}
+          {publication.estado === 'PUBLICADA' && <div className="feed-actions"><button className="secondary-button" type="button" disabled={saving} onClick={() => beginEdit(publication)}>Editar</button>
+            {role === 'ADMIN' && <button className="danger-button" type="button" disabled={saving} onClick={() => {
+              setWithdraw(publication); setWithdrawReason('Eliminada manualmente desde el POS'); setWithdrawError('');
+            }}>Eliminar del feed</button>}</div>}
+          {withdraw?.id === publication.id && <form className="feed-withdraw-panel" onSubmit={confirmWithdraw}
+            aria-label={`Eliminar ${publication.titulo}`}>
+            <h4>¿Eliminar “{publication.titulo}” del feed?</h4>
+            <p>Dejará de aparecer para los clientes. Se conservará un respaldo administrativo.</p>
+            <label className="field">Motivo de eliminación<textarea minLength="3" maxLength="500" required value={withdrawReason}
+              onChange={(event) => setWithdrawReason(event.target.value)} /></label>
+            {withdrawError && <div className="alert alert-error" role="alert">{withdrawError}</div>}
+            <div className="feed-actions"><button className="danger-button" type="submit" disabled={saving || withdrawReason.trim().length < 3}>
+              {saving ? 'Eliminando…' : 'Confirmar eliminación'}</button>
+              <button className="secondary-button" type="button" disabled={saving} onClick={() => setWithdraw(null)}>Cancelar</button></div>
+          </form>}
+        </article>)}</div> : <div className="card empty-state">{records.length && !showHistory
+          ? 'No hay publicaciones activas ni programadas. Consulta el historial para ver las anteriores.' : 'No existen publicaciones.'}</div>}
     </section>
-
-    {withdraw && <form className="card feed-withdraw-panel" onSubmit={confirmWithdraw}>
-      <h2>Retirar “{withdraw.titulo}”</h2><p>Dejará de aparecer en la aplicación, pero se conservará para auditoría.</p>
-      <label className="field">Motivo obligatorio<textarea minLength="3" maxLength="500" value={withdrawReason}
-        onChange={(event) => setWithdrawReason(event.target.value)} /></label>
-      <div className="feed-actions"><button className="danger-button" type="submit" disabled={saving || withdrawReason.trim().length < 3}>Confirmar retiro</button>
-        <button className="secondary-button" type="button" onClick={() => setWithdraw(null)}>Cancelar</button></div>
-    </form>}
   </div>;
 }
 

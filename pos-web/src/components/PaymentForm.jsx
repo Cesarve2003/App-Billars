@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { adjustAccountTimeCharge, ApiError, submitPayment } from '../api.js';
+import { adjustAccountTimeCharge, ApiError, closeAccountWithoutBalance, submitPayment } from '../api.js';
 import {
   buildCheckoutPayment, centsFromInput, formatMoney, newIdempotencyKey, splitEqually,
 } from '../payment.js';
+import NumericInput from './NumericInput.jsx';
+import { numericInputError } from '../input-validation.js';
 
 const generalPlayer = { id: '', alias: 'Cuenta general de la mesa' };
 
@@ -13,7 +15,7 @@ function emptyAllocation(player) {
   };
 }
 
-export default function PaymentForm({ account, token, sessionId, onPaid, onConflict, onAccountUpdated }) {
+export default function PaymentForm({ account, token, sessionId, onPaid, onClosed, onConflict, onAccountUpdated }) {
   const [mode, setMode] = useState('TOTAL');
   const [allocations, setAllocations] = useState([emptyAllocation(generalPlayer)]);
   const [submitting, setSubmitting] = useState(false);
@@ -25,6 +27,9 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
   const [adjustingTime, setAdjustingTime] = useState(false);
   const [adjustmentError, setAdjustmentError] = useState(null);
   const [adjustmentMessage, setAdjustmentMessage] = useState('');
+  const [confirmZeroClose, setConfirmZeroClose] = useState(false);
+  const [closeReason, setCloseReason] = useState('');
+  const zeroBalance = account.saldo_centavos === 0;
 
   useEffect(() => {
     setMode('TOTAL');
@@ -34,6 +39,8 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
     setFinalTotalValue((account.saldo_centavos / 100).toFixed(2));
     setTimeAdjustmentReason('');
     setAdjustmentError(null);
+    setConfirmZeroClose(false);
+    setCloseReason('');
   }, [account.sesion_id, account.version]);
 
   const currentTimeCharge = account.tiempo_cobrado_centavos
@@ -45,7 +52,9 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
   const requestedPendingTotal = finalTotalValue.trim() === '' ? null : Math.round(Number(finalTotalValue) * 100);
   const requestedTimeCharge = requestedPendingTotal === null ? null
     : requestedPendingTotal - pendingProducts + account.tiempo_pagado_centavos;
-  const validRequestedTotal = Number.isSafeInteger(requestedPendingTotal)
+  const validRequestedTotal = finalTotalValue !== '' && !numericInputError(finalTotalValue, {
+    decimal: true, min: pendingProducts / 100, max: 10000000,
+  }) && Number.isSafeInteger(requestedPendingTotal)
     && requestedPendingTotal >= pendingProducts && requestedPendingTotal <= 1000000000
     && Number.isSafeInteger(requestedTimeCharge) && requestedTimeCharge >= account.tiempo_pagado_centavos
     && requestedTimeCharge <= 1000000000;
@@ -135,15 +144,32 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
     } finally { setAdjustingTime(false); }
   }
 
+  async function handleZeroBalanceClose() {
+    if (!zeroBalance || account.estado_sesion !== 'POR_COBRAR' || hasPendingAdjustment
+      || submitting || adjustingTime || closeReason.trim().length < 3) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const result = await closeAccountWithoutBalance(token, sessionId, {
+        version_cuenta: account.version, motivo: closeReason.trim(),
+      });
+      if (onClosed) onClosed(result);
+      else onAccountUpdated?.(result.cuenta);
+    } catch (requestError) {
+      setError(requestError instanceof ApiError ? requestError
+        : new ApiError(0, 'ERROR_INESPERADO', 'No se pudo cerrar la cuenta sin saldo.'));
+    } finally { setSubmitting(false); }
+  }
+
   return <form className="card payment-card" onSubmit={handleSubmit} aria-labelledby="payment-title">
     <div className="section-heading"><div><span className="eyebrow">Efectivo o transferencia</span>
-      <h2 id="payment-title">Registrar cobro</h2></div></div>
+      <h2 id="payment-title">{zeroBalance ? 'Cuenta sin saldo pendiente' : 'Registrar cobro'}</h2></div></div>
 
     {account.estado_sesion === 'POR_COBRAR' && <section className="time-adjustment" aria-labelledby="time-adjustment-title">
       <div><h3 id="time-adjustment-title">Valor total a cobrar</h3>
         <small>Total real: {formatMoney(calculatedPendingTotal)} entre tiempo y consumos pendientes.</small></div>
       <div className="field-row"><label htmlFor="final-total">Total final</label>
-        <input id="final-total" type="number" inputMode="decimal" min={pendingProducts / 100} max="10000000" step="0.01"
+        <NumericInput id="final-total" min={pendingProducts / 100} max="10000000" step="0.01" required
           value={finalTotalValue} onChange={(event) => { setFinalTotalValue(event.target.value); setAdjustmentError(null); setAdjustmentMessage(''); }} />
         <span>Real: {formatMoney(calculatedPendingTotal)}</span></div>
       {requestedPendingTotal !== null && requestedPendingTotal < pendingProducts
@@ -161,7 +187,28 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
       {adjustmentError && <div className="alert alert-error" role="alert">{adjustmentError.message}</div>}
     </section>}
 
-    <fieldset className="mode-switch"><legend>Tipo de cobro</legend>
+    {zeroBalance && <section className="zero-balance-panel" aria-label="Cierre sin saldo">
+      <p>El saldo pendiente es {formatMoney(0)}. No es necesario registrar un pago de cero.</p>
+      {account.estado_sesion === 'POR_COBRAR' ? <>
+        <p>Puede cerrar la cuenta y liberar la mesa. Si corresponde cobrar un importe, ajuste primero el total con su motivo.</p>
+        {!confirmZeroClose ? <button type="button" className="primary-button"
+          disabled={hasPendingAdjustment || adjustingTime || submitting} onClick={() => setConfirmZeroClose(true)}>
+          Cerrar cuenta sin saldo</button> : <>
+          <h3>Confirmar cierre sin cobro adicional</h3>
+          <label className="field">Motivo del cierre<textarea aria-label="Motivo del cierre sin saldo" minLength={3} maxLength={500}
+            value={closeReason} onChange={(event) => setCloseReason(event.target.value)}
+            placeholder="Ej. Sesión breve con importe redondeado a cero" required /></label>
+          <small>La operación quedará auditada. No se crearán pagos ni se modificarán el inventario o los cobros anteriores.</small>
+          <div className="zero-balance-actions"><button type="button" className="secondary-button" disabled={submitting}
+            onClick={() => { setConfirmZeroClose(false); setCloseReason(''); }}>Volver</button>
+            <button type="button" className="primary-button" onClick={handleZeroBalanceClose}
+              disabled={submitting || adjustingTime || hasPendingAdjustment || closeReason.trim().length < 3}>
+              {submitting ? 'Cerrando cuenta…' : 'Confirmar cierre y liberar mesa'}</button></div>
+        </>}
+      </> : <p>Detenga el tiempo desde Mesas antes de cerrar esta cuenta.</p>}
+    </section>}
+
+    {!zeroBalance && <><fieldset className="mode-switch"><legend>Tipo de cobro</legend>
       <label className={mode === 'TOTAL' ? 'selected' : ''}><input type="radio" name="mode" value="TOTAL"
         checked={mode === 'TOTAL'} onChange={() => changeMode('TOTAL')} />Total
         <small>Debe cubrir todo el saldo pendiente</small></label>
@@ -179,15 +226,15 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
           <strong>{formatMoney(centsFromInput(allocation.efectivo) + transferAmount)}</strong></div>
         <div className="payment-method-grid">
           <label htmlFor={`cash-${index}`}>Efectivo
-            <input id={`cash-${index}`} aria-label={`Efectivo de ${allocation.jugador}`} type="number" min="0" step="0.01" inputMode="decimal"
+            <NumericInput id={`cash-${index}`} aria-label={`Efectivo de ${allocation.jugador}`} min="0" max="10000000" step="0.01"
               value={allocation.efectivo} onChange={(event) => updateAllocation(index, 'efectivo', event.target.value)} placeholder="0.00" /></label>
           <label htmlFor={`transfer-${index}`}>Transferencia
-            <input id={`transfer-${index}`} aria-label={`Transferencia de ${allocation.jugador}`} type="number" min="0" step="0.01" inputMode="decimal"
+            <NumericInput id={`transfer-${index}`} aria-label={`Transferencia de ${allocation.jugador}`} min="0" max="10000000" step="0.01"
               value={allocation.transferencia} onChange={(event) => updateAllocation(index, 'transferencia', event.target.value)} placeholder="0.00" /></label>
         </div>
         {transferAmount > 0 && <div className="transfer-evidence">
           <label className="field" htmlFor={`receipt-number-${index}`}>Número de comprobante
-            <input id={`receipt-number-${index}`} aria-label={`Número de comprobante de ${allocation.jugador}`} minLength="3" maxLength="80"
+            <input id={`receipt-number-${index}`} aria-label={`Número de comprobante de ${allocation.jugador}`} minLength="3" maxLength="80" autoCapitalize="characters" spellCheck={false} required
               value={allocation.numero_comprobante} onChange={(event) => updateAllocation(index, 'numero_comprobante', event.target.value.toUpperCase())} /></label>
           <label className="file-picker" htmlFor={`receipt-${index}`}><span>{allocation.comprobante ? 'Cambiar comprobante' : 'Capturar o subir comprobante'}</span>
             <small>{allocation.comprobante?.name ?? 'Use una imagen legible.'}</small></label>
@@ -202,13 +249,13 @@ export default function PaymentForm({ account, token, sessionId, onPaid, onConfl
     })}</div>
 
     <div className="amount-box"><span>Asignado según snapshot v{account.version}</span><strong>{formatMoney(amount)}</strong>
-      <small className={remaining < 0 ? 'adjustment-validation' : ''}>{remaining >= 0 ? `Saldo sin asignar: ${formatMoney(remaining)}` : `Excede el saldo por ${formatMoney(-remaining)}`}</small></div>
+      <small className={remaining < 0 ? 'adjustment-validation' : ''}>{remaining >= 0 ? `Saldo sin asignar: ${formatMoney(remaining)}` : `Excede el saldo por ${formatMoney(-remaining)}`}</small></div></>}
     {error && <div className="alert alert-error" role="alert"><strong>{error.status ? `Error ${error.status}` : 'Error de conexión'}</strong>
       <span>{error.message}</span>{error.status === 409 && <button type="button" className="link-button" onClick={onConflict}>Actualizar cuenta</button>}</div>}
-    {submitting && <div className="upload-status" role="status"><span>Registrando cobro… {progress}%</span>
+    {submitting && !zeroBalance && <div className="upload-status" role="status"><span>Registrando cobro… {progress}%</span>
       <progress max="100" value={progress}>{progress}%</progress></div>}
-    <button className="primary-button" type="submit" disabled={!canSubmit}>
-      {submitting ? 'Registrando pago…' : `Registrar cobro ${formatMoney(amount)}`}</button>
+    {!zeroBalance && <button className="primary-button" type="submit" disabled={!canSubmit}>
+      {submitting ? 'Registrando pago…' : `Registrar cobro ${formatMoney(amount)}`}</button>}
   </form>;
 }
 

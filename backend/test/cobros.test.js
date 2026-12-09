@@ -10,13 +10,15 @@ import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { timeCost } from '../src/services/cuentas.js';
 import {
-  addPlayer, cancelSession, changeSessionModality, extendSession, openSession, pauseSession, readSession,
+  addPlayer, cancelSession, changeSessionModality, closeSessionWithoutBalance, extendSession, openSession, pauseSession, readSession,
   removePlayer, resumeSession, stopSession,
 } from '../src/services/sesiones.js';
 import { dispatchOutboxOnce } from '../src/sockets/outbox.js';
 import { hashPassword } from '../src/services/passwords.js';
+import { issueSession } from '../src/services/auth.js';
+import { listFeed, registerTournament } from '../src/services/publicaciones.js';
 import {
-  dispatchNotificationDeliveriesOnce, processTimedSessionsOnce,
+  dispatchNotificationDeliveriesOnce, enqueuePushNotifications, processPublishedPublicationsOnce, processTimedSessionsOnce,
 } from '../src/services/notificaciones.js';
 
 const ids = {
@@ -49,14 +51,18 @@ const migrationPaths = [
   '011_preinscripciones_torneos.sql',
   '012_chat_global.sql',
   '013_notificaciones_tiempo.sql',
+  '014_notificaciones_generales.sql',
 ].map((name) =>
   join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'db', 'migrations', name));
 
 class TestPool {
   constructor(db) { this.db = db; }
-  query(text, params) { return this.db.query(text, params); }
+  async query(text, params) {
+    const result = await this.db.query(text, params);
+    return { ...result, rowCount: result.affectedRows || result.rows.length };
+  }
   async connect() {
-    return { query: (text, params) => this.db.query(text, params), release() {} };
+    return { query: (text, params) => this.query(text, params), release() {} };
   }
 }
 
@@ -80,7 +86,7 @@ function token(userId = ids.admin, tenantId = ids.tenant, role = 'ADMIN') {
   });
 }
 
-async function setup({ firebaseIdentity } = {}) {
+async function setup({ firebaseIdentity, getClientSockets } = {}) {
   const db = new PGlite();
   for (const migrationPath of migrationPaths) await db.exec(await readFile(migrationPath, 'utf8'));
   await db.query(`INSERT INTO establecimientos (id,nombre) VALUES ($1,'Principal'),($2,'Otro')`, [ids.tenant, ids.otherTenant]);
@@ -104,7 +110,7 @@ async function setup({ firebaseIdentity } = {}) {
   const pool = new TestPool(db);
   const storage = new MemoryStorage();
   const app = createApp({
-    pool, storage, jwt: jwtConfig, maxReceiptBytes: 1024 * 1024,
+    pool, storage, jwt: jwtConfig, maxReceiptBytes: 1024 * 1024, getClientSockets,
     origin: 'http://localhost:5173', rateLimit: false, mobileTenantId: ids.tenant,
     firebaseAuth: {
       verifyIdToken: async (idToken) => {
@@ -140,6 +146,162 @@ function transfer(context, data, key) {
     .field('pago', JSON.stringify({ numero_comprobante: `REF-${key}`, ...data }))
     .attach('comprobante', context.image, { filename: 'captura.png', contentType: 'image/png' });
 }
+
+async function registerPushDevice(context, userId = ids.client, suffix = 'cliente') {
+  const nativeToken = `fcm-${suffix}-${'a'.repeat(120)}`;
+  await request(context.app).post('/api/notificaciones/dispositivos')
+    .set('Authorization', `Bearer ${token(userId, ids.tenant, 'CLIENTE')}`)
+    .send({ token: nativeToken, proveedor: 'FCM', plataforma: 'ANDROID' }).expect(201);
+  return nativeToken;
+}
+
+async function linkPushPlayer(context, userId = ids.client, left = false) {
+  const { rows } = await context.db.query(`INSERT INTO sesion_jugadores
+    (id,sesion_id,establecimiento_id,usuario_id,alias,entrada_en,salida_en)
+    VALUES (gen_random_uuid(),$1,$2,$3,$4,NOW() - INTERVAL '1 minute',$5) RETURNING id`,
+  [ids.session, ids.tenant, userId, `Jugador ${userId.slice(-1)}`, left ? new Date() : null]);
+  return rows[0].id;
+}
+
+test('la API rechaza tipos incorrectos y filtros malformados sin registrar consumos ni stock', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const before = (await context.db.query('SELECT stock FROM productos WHERE id=$1', [ids.product])).rows[0].stock;
+  for (const cantidad of ['1e2', 'dos', '2', -1, 1.5, null]) {
+    await request(context.app).post(`/api/sesiones/${ids.session}/consumos`)
+      .set('Authorization', `Bearer ${token(ids.cashier, ids.tenant, 'CAJERO')}`)
+      .send({ producto_id: ids.product, cantidad }).expect(400);
+  }
+  for (const filters of ['limite=1e2', 'desde=2026-02-30', 'desde=2026-12-10&hasta=2026-12-09']) {
+    await request(context.app).get(`/api/mi-historial/cobros?${filters}`)
+      .set('Authorization', `Bearer ${token(ids.client, ids.tenant, 'CLIENTE')}`).expect(400);
+  }
+  assert.equal((await context.db.query('SELECT stock FROM productos WHERE id=$1', [ids.product])).rows[0].stock, before);
+  assert.equal((await context.db.query('SELECT count(*)::int AS total FROM detalle_consumos')).rows[0].total, 0);
+});
+
+async function stopZeroBalanceSession(context) {
+  const now = new Date();
+  await context.db.query(`UPDATE sesiones_juego SET hora_inicio=$1,tarifa_hora_centavos=250 WHERE id=$2`,
+    [new Date(now.getTime() - 5000), ids.session]);
+  await stopSession(context.pool, { actor: { userId: ids.admin, tenantId: ids.tenant, role: 'ADMIN' },
+    sessionId: ids.session }, () => now);
+  return getAccount(context.app);
+}
+
+test('cajero cierra una cuenta de cinco segundos redondeada a cero, sin pago ficticio ni turno de caja', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await linkPushPlayer(context);
+  const account = await stopZeroBalanceSession(context);
+  assert.equal(account.segundos_facturables, 5);
+  assert.equal(account.saldo_centavos, 0);
+  const input = { version_cuenta: account.version, motivo: 'Sesión breve, saldo redondeado a cero' };
+  const close = () => request(context.app).post(`/api/sesiones/${ids.session}/cerrar-sin-saldo`)
+    .set('Authorization', `Bearer ${token(ids.cashier, ids.tenant, 'CAJERO')}`).send(input);
+  const closed = await close().expect(200);
+  assert.equal(closed.body.sin_cobro, true);
+  assert.equal(closed.body.repetido, false);
+  assert.equal(closed.body.cuenta.estado_sesion, 'FINALIZADA');
+  assert.equal(closed.body.cuenta.estado_mesa, 'DISPONIBLE');
+  assert.equal(closed.body.cuenta.hora_fin_facturable, account.hora_fin_facturable);
+  assert.equal(closed.body.cuenta.saldo_centavos, 0);
+  assert.deepEqual(closed.body.cuenta.pagos, []);
+  assert.equal((await context.db.query('SELECT count(*)::int AS total FROM transacciones_pago')).rows[0].total, 0);
+  assert.equal((await context.db.query('SELECT stock FROM productos WHERE id=$1', [ids.product])).rows[0].stock, 2);
+  assert.equal((await context.db.query('SELECT count(*)::int AS total FROM kardex_movimientos')).rows[0].total, 0);
+  const audit = (await context.db.query(`SELECT usuario_id,datos FROM auditoria WHERE accion='SESION_CERRADA_SIN_SALDO'`)).rows;
+  assert.equal(audit.length, 1);
+  assert.equal(audit[0].usuario_id, ids.cashier);
+  assert.equal(audit[0].datos.motivo, input.motivo);
+  assert.equal(audit[0].datos.saldo_centavos, 0);
+  assert.equal((await close().expect(200)).body.repetido, true);
+  assert.equal((await context.db.query(`SELECT count(*)::int AS total FROM eventos_pendientes WHERE evento='pago:exitoso'`)).rows[0].total, 0);
+  const history = await request(context.app).get('/api/mi-historial/sesiones')
+    .set('Authorization', `Bearer ${token(ids.client, ids.tenant, 'CLIENTE')}`).expect(200);
+  assert.equal(history.body.registros[0].estado, 'FINALIZADA');
+  await request(context.app).post(`/api/mesas/${ids.table}/sesiones`)
+    .set('Authorization', `Bearer ${token(ids.cashier, ids.tenant, 'CAJERO')}`)
+    .send({ modalidad: 'LIBRE', jugadores: [{ alias: 'Nueva sesión' }] }).expect(201);
+  await close().expect(200);
+  assert.equal((await context.db.query('SELECT estado FROM mesas WHERE id=$1', [ids.table])).rows[0].estado, 'OCUPADA');
+  assert.equal((await context.db.query(`SELECT count(*)::int AS total FROM auditoria WHERE accion='SESION_CERRADA_SIN_SALDO'`)).rows[0].total, 1);
+});
+
+test('el cierre sin saldo exige permisos, tiempo detenido, versión vigente y ausencia real de deuda', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const route = `/api/sesiones/${ids.session}/cerrar-sin-saldo`;
+  const input = { version_cuenta: 1, motivo: 'Cierre verificado' };
+  await request(context.app).post(route).send(input).expect(401);
+  await request(context.app).post(route).set('Authorization', `Bearer ${token(ids.client, ids.tenant, 'CLIENTE')}`).send(input).expect(403);
+  await request(context.app).post(route).set('Authorization', `Bearer ${token(ids.otherAdmin, ids.otherTenant)}`).send(input).expect(404);
+  await request(context.app).post(route).set('Authorization', `Bearer ${token()}`).send(input).expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'SESION_NO_DETENIDA'));
+  for (const invalid of [{ ...input, motivo: ' ' }, { ...input, version_cuenta: '1' }, { ...input, version_cuenta: 0 }]) {
+    await request(context.app).post(route).set('Authorization', `Bearer ${token()}`).send(invalid).expect(400);
+  }
+  await addConsumption(context).expect(201);
+  const account = await stopZeroBalanceSession(context);
+  assert.equal(account.saldo_centavos, 150);
+  await request(context.app).post(route).set('Authorization', `Bearer ${token()}`).send(input).expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'CUENTA_CAMBIO'));
+  await request(context.app).post(route).set('Authorization', `Bearer ${token()}`)
+    .send({ ...input, version_cuenta: account.version }).expect(409)
+    .expect(({ body }) => assert.equal(body.error.code, 'SALDO_PENDIENTE'));
+  const after = await getAccount(context.app);
+  assert.equal(after.estado_sesion, 'POR_COBRAR');
+  assert.equal(after.estado_mesa, 'OCUPADA');
+  assert.equal(after.saldo_centavos, 150);
+  assert.equal((await context.db.query('SELECT stock FROM productos WHERE id=$1', [ids.product])).rows[0].stock, 1);
+  assert.equal((await context.db.query('SELECT count(*)::int AS total FROM transacciones_pago')).rows[0].total, 0);
+});
+
+test('una cuenta pagada antes de detenerse se cierra sin duplicar pagos ni inventario', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await addConsumption(context).expect(201);
+  const now = new Date();
+  await context.db.query(`UPDATE sesiones_juego SET hora_inicio=$1,tarifa_hora_centavos=250 WHERE id=$2`,
+    [new Date(now.getTime() - 5000), ids.session]);
+  await pauseSession(context.pool, { actor: { userId: ids.admin, tenantId: ids.tenant, role: 'ADMIN' },
+    sessionId: ids.session, reason: 'Pausa para registrar el pago' }, () => now);
+  const account = await getAccount(context.app);
+  assert.equal(account.saldo_centavos, 150);
+  await request(context.app).post(`/api/sesiones/${ids.session}/pagos`)
+    .set('Authorization', `Bearer ${token()}`).set('Idempotency-Key', '60000000-0000-4000-8000-000000000094')
+    .field('pago', JSON.stringify({ modo: 'TOTAL', version_cuenta: account.version,
+      monto_esperado_centavos: 150, asignaciones: [{ efectivo_centavos: 150 }] })).expect(201);
+  await stopSession(context.pool, { actor: { userId: ids.admin, tenantId: ids.tenant, role: 'ADMIN' }, sessionId: ids.session });
+  const stopped = await getAccount(context.app);
+  assert.equal(stopped.saldo_centavos, 0);
+  const closed = await request(context.app).post(`/api/sesiones/${ids.session}/cerrar-sin-saldo`)
+    .set('Authorization', `Bearer ${token()}`).send({ version_cuenta: stopped.version, motivo: 'Cuenta ya pagada antes de detener' }).expect(200);
+  assert.equal(closed.body.cuenta.total_centavos, 150);
+  assert.equal(closed.body.cuenta.pagos.length, 1);
+  assert.equal(closed.body.cuenta.pagos[0].monto_centavos, 150);
+  assert.equal((await context.db.query('SELECT count(*)::int AS total FROM transacciones_pago')).rows[0].total, 1);
+  assert.equal((await context.db.query('SELECT count(*)::int AS total FROM kardex_movimientos')).rows[0].total, 1);
+});
+
+test('si falla la auditoría del cierre sin saldo se revierten el cierre y la liberación de la mesa', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const account = await stopZeroBalanceSession(context);
+  const failedPool = { connect: async () => {
+    const client = await context.pool.connect();
+    return { release: () => client.release(), query: async (sql, params) => {
+      if (params?.[3] === 'SESION_CERRADA_SIN_SALDO') throw new Error('Fallo simulado de auditoría');
+      return client.query(sql, params);
+    } };
+  } };
+  await assert.rejects(closeSessionWithoutBalance(failedPool, { actor: { userId: ids.admin, tenantId: ids.tenant, role: 'ADMIN' },
+    sessionId: ids.session, input: { version_cuenta: account.version, motivo: 'Cierre verificado' } }), /Fallo simulado/);
+  const after = await getAccount(context.app);
+  assert.equal(after.estado_sesion, 'POR_COBRAR');
+  assert.equal(after.estado_mesa, 'OCUPADA');
+  assert.equal(after.version, account.version);
+});
 
 test('calcula segundos exactos con redondeo monetario half-up', () => {
   assert.equal(timeCost(17, 100), 0);
@@ -264,6 +426,329 @@ test('registra dispositivos y despacha una sola alerta FCM al cruzar dos minutos
     .expect(({ body }) => assert.equal(body.dispositivo.activo, false));
   assert.equal((await context.db.query(`SELECT activo FROM dispositivos_notificacion WHERE token=$1`,
     [fcmToken])).rows[0].activo, false);
+});
+
+test('push de consumos solo a jugadores activos, sin duplicados ni avisos de operaciones fallidas', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const nativeToken = await registerPushDevice(context);
+  await registerPushDevice(context, ids.otherClient, 'retirado');
+  await linkPushPlayer(context);
+  await linkPushPlayer(context, ids.otherClient, true);
+  const response = await addConsumption(context).expect(201);
+  const consumptionId = response.body.consumo.id;
+  let deliveries = (await context.db.query('SELECT * FROM notificaciones_entregas')).rows;
+  assert.equal(deliveries.length, 1);
+  assert.equal(deliveries[0].tipo, 'CONSUMO_AGREGADO');
+  assert.equal(deliveries[0].usuario_id, ids.client);
+  assert.equal(deliveries[0].alerta_id, null);
+  assert.match(deliveries[0].cuerpo, /1 × Agua · Mesa 1/);
+  const repeated = await enqueuePushNotifications(context.pool, {
+    tenantId: ids.tenant, tipo: 'CONSUMO_AGREGADO', titulo: 'Reintento', cuerpo: 'No duplicar',
+    claveEvento: `consumo:${consumptionId}:agregado`, usuarioIds: [ids.client, ids.client],
+  });
+  assert.equal(repeated, 0);
+  await addConsumption(context, 2).expect(409);
+  assert.equal((await context.db.query('SELECT count(*)::int AS total FROM notificaciones_entregas')).rows[0].total, 1);
+  await request(context.app).post(`/api/sesiones/${ids.session}/consumos/${consumptionId}/anular`)
+    .set('Authorization', `Bearer ${token()}`).send({ motivo: 'Producto no entregado' }).expect(200);
+  deliveries = (await context.db.query('SELECT * FROM notificaciones_entregas')).rows;
+  assert.equal(deliveries.length, 2);
+  assert.ok(deliveries.some((row) => row.tipo === 'CONSUMO_ANULADO'));
+  const messages = [];
+  const totals = await dispatchNotificationDeliveriesOnce(context.pool,
+    { send: async (message) => { messages.push(message); return `fcm/${messages.length}`; } });
+  assert.equal(totals.enviadas, 2);
+  assert.ok(messages.every((message) => message.token === nativeToken));
+  assert.ok(messages.every((message) => message.android.notification.channelId === 'avisos-v1'));
+  assert.ok(messages.every((message) => message.android.notification.color === '#F5C451'));
+  assert.ok(messages.every((message) => typeof message.data.notificacion_id === 'string'));
+  assert.ok(messages.every((message) => message.data.url === '/(app)/cuenta'));
+  assert.ok(messages.every((message) => Object.values(message.data).every((value) => typeof value === 'string')));
+  assert.ok(messages.every((message) => !message.android.collapseKey));
+  const event = (await context.db.query(`SELECT payload FROM eventos_pendientes
+    WHERE payload->>'cambio'='CONSUMO_AGREGADO'`)).rows[0];
+  assert.equal(event.payload.sesion_id, ids.session);
+
+  const client = await context.pool.connect();
+  await client.query('BEGIN');
+  await enqueuePushNotifications(client, { tenantId: ids.tenant, tipo: 'TIEMPO_EXTENDIDO',
+    titulo: 'Operación revertida', cuerpo: 'No se debe enviar', usuarioIds: [ids.client] });
+  await client.query('ROLLBACK');
+  client.release();
+  assert.equal((await context.db.query('SELECT count(*)::int AS total FROM notificaciones_entregas')).rows[0].total, 2);
+});
+
+test('push personal de asignación, extensión, agotamiento y cuenta lista antes de retirar jugadores', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await registerPushDevice(context);
+  await registerPushDevice(context, ids.otherClient, 'otro');
+  const actor = { userId: ids.admin, tenantId: ids.tenant, role: 'ADMIN' };
+  let now = new Date('2026-12-08T12:00:00Z');
+  const clock = () => new Date(now);
+  await context.db.query(`INSERT INTO mesas (id,establecimiento_id,numero,estado)
+    VALUES ($1,$2,2,'DISPONIBLE')`, [ids.secondTable, ids.tenant]);
+  const opened = await openSession(context.pool, { actor, tableId: ids.secondTable,
+    input: { modalidad: 'PROGRAMADA', duracion_programada_segundos: 60,
+      jugadores: [{ usuario_id: ids.client, alias: 'Cliente' }, { alias: 'Invitado' }] } }, clock);
+  const sessionId = opened.sesion_id;
+  let deliveries = (await context.db.query('SELECT tipo,usuario_id FROM notificaciones_entregas')).rows;
+  assert.deepEqual(deliveries, [{ tipo: 'JUGADOR_AGREGADO', usuario_id: ids.client }]);
+  await addPlayer(context.pool, { actor, sessionId, input: { usuario_id: ids.otherClient, alias: 'Otro' } }, clock);
+  deliveries = (await context.db.query('SELECT tipo,usuario_id FROM notificaciones_entregas')).rows;
+  assert.equal(deliveries.length, 2);
+  assert.ok(deliveries.some((row) => row.tipo === 'JUGADOR_AGREGADO' && row.usuario_id === ids.otherClient));
+  now = new Date('2026-12-08T12:01:00Z');
+  assert.equal((await processTimedSessionsOnce(context.pool, clock)).agotadas, 1);
+  assert.equal((await processTimedSessionsOnce(context.pool, clock)).agotadas, 0);
+  await extendSession(context.pool, { actor, sessionId, input: { segundos: 60, motivo: 'Un minuto adicional' } }, clock);
+  now = new Date('2026-12-08T12:02:00Z');
+  assert.equal((await processTimedSessionsOnce(context.pool, clock)).agotadas, 1);
+  await stopSession(context.pool, { actor, sessionId }, clock);
+  deliveries = (await context.db.query('SELECT tipo,usuario_id FROM notificaciones_entregas')).rows;
+  assert.equal(deliveries.filter((row) => row.tipo === 'TIEMPO_AGOTADO').length, 4);
+  assert.equal(deliveries.filter((row) => row.tipo === 'TIEMPO_EXTENDIDO').length, 2);
+  assert.equal(deliveries.filter((row) => row.tipo === 'SESION_POR_COBRAR').length, 2);
+  const players = (await context.db.query('SELECT salida_en FROM sesion_jugadores WHERE sesion_id=$1', [sessionId])).rows;
+  assert.ok(players.every((row) => row.salida_en));
+});
+
+test('push de pago individual y general conserva destinatarios e idempotencia en ambos flujos de cobro', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await registerPushDevice(context);
+  await registerPushDevice(context, ids.otherClient, 'otro');
+  const playerId = await linkPushPlayer(context);
+  await linkPushPlayer(context, ids.otherClient);
+  const consumption = await addConsumption(context, 2).expect(201);
+  const data = {
+    modo: 'PARCIAL', version_cuenta: consumption.body.cuenta.version,
+    monto_esperado_centavos: 150, jugador_id: playerId,
+    numero_comprobante: 'PUSH-001', verificado_visualmente: true, monto_tiempo_centavos: 0,
+    items: [{ consumo_id: consumption.body.consumo.id, cantidad: 1 }],
+  };
+  const key = '60000000-0000-4000-8000-000000000091';
+  await transfer(context, data, key).expect((response) => assert.equal(response.status, 201, JSON.stringify(response.body)));
+  await transfer(context, data, key).expect(200);
+  let payments = (await context.db.query(`SELECT * FROM notificaciones_entregas WHERE tipo='PAGO_REGISTRADO'`)).rows;
+  assert.equal(payments.length, 1);
+  assert.equal(payments[0].usuario_id, ids.client);
+  assert.match(payments[0].cuerpo, /\$1\.50/);
+  await stopSession(context.pool, { actor: { userId: ids.admin, tenantId: ids.tenant, role: 'ADMIN' }, sessionId: ids.session });
+  const account = await getAccount(context.app);
+  const payment = { modo: 'TOTAL', version_cuenta: account.version,
+    monto_esperado_centavos: account.saldo_centavos,
+    asignaciones: [{ efectivo_centavos: account.saldo_centavos }] };
+  const checkout = () => request(context.app).post(`/api/sesiones/${ids.session}/pagos`)
+    .set('Authorization', `Bearer ${token()}`)
+    .set('Idempotency-Key', '60000000-0000-4000-8000-000000000092')
+    .field('pago', JSON.stringify(payment));
+  await checkout().expect(201);
+  await checkout().expect(200);
+  payments = (await context.db.query(`SELECT * FROM notificaciones_entregas WHERE tipo='PAGO_REGISTRADO'`)).rows;
+  assert.equal(payments.length, 3);
+  assert.equal(payments.filter((row) => row.datos.url === '/(app)/historial').length, 2);
+  assert.ok(payments.some((row) => row.usuario_id === ids.otherClient));
+  const eventIds = (await context.db.query(`SELECT id FROM eventos_pendientes WHERE evento='pago:exitoso'`)).rows.map((row) => row.id);
+  assert.ok(payments.every((row) => eventIds.includes(row.datos.evento_id)));
+});
+
+test('cerrar sesión con JWT vencido desactiva solo el teléfono de esa identidad y cancela sus avisos', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const nativeToken = await registerPushDevice(context);
+  await registerPushDevice(context, ids.client, 'segundo-telefono');
+  const otherToken = await registerPushDevice(context, ids.otherClient, 'otro-cliente');
+  const session = await issueSession(context.pool, jwtConfig, {
+    id: ids.client, establecimiento_id: ids.tenant, rol: 'CLIENTE',
+  }, {}, () => new Date(Date.now() - 16 * 60_000));
+  await enqueuePushNotifications(context.pool, { tenantId: ids.tenant, tipo: 'PAGO_REGISTRADO',
+    titulo: 'Pago registrado', cuerpo: 'Pago de Iter', usuarioIds: [ids.client] });
+  const expiredAccessToken = jwt.sign({ establecimiento_id: ids.tenant, rol: 'CLIENTE' }, secret,
+    { subject: ids.client, issuer: jwtConfig.issuer, audience: jwtConfig.audience, expiresIn: -1 });
+  await request(context.app).post('/api/notificaciones/dispositivos/desactivar')
+    .set('Authorization', `Bearer ${expiredAccessToken}`).send({ token: nativeToken }).expect(401);
+  await request(context.app).post('/api/auth/cliente/logout')
+    .send({ refresh_token: session.refresh.token, token_notificacion: nativeToken }).expect(204);
+  const devices = (await context.db.query('SELECT token,activo FROM dispositivos_notificacion')).rows;
+  assert.equal(devices.find((row) => row.token === nativeToken).activo, false);
+  assert.equal(devices.filter((row) => row.activo).length, 2);
+  const deliveries = (await context.db.query('SELECT estado FROM notificaciones_entregas')).rows;
+  assert.equal(deliveries.filter((row) => row.estado === 'FALLIDA').length, 1);
+  await request(context.app).post('/api/auth/cliente/refresh')
+    .send({ refresh_token: session.refresh.token }).expect(401);
+  // Una repetición o un refresh inventado no permiten dar de baja el dispositivo de otro cliente.
+  for (const refreshToken of [session.refresh.token, 'refresh-inexistente-para-pruebas']) {
+    await request(context.app).post('/api/auth/cliente/logout')
+      .send({ refresh_token: refreshToken, token_notificacion: otherToken }).expect(204);
+  }
+  assert.equal((await context.db.query('SELECT activo FROM dispositivos_notificacion WHERE token=$1', [otherToken])).rows[0].activo, true);
+  const anotherSession = await issueSession(context.pool, jwtConfig, {
+    id: ids.client, establecimiento_id: ids.tenant, rol: 'CLIENTE',
+  }, {});
+  await request(context.app).post('/api/auth/cliente/logout')
+    .send({ refresh_token: anotherSession.refresh.token, token_notificacion: otherToken }).expect(204);
+  assert.equal((await context.db.query('SELECT activo FROM dispositivos_notificacion WHERE token=$1', [otherToken])).rows[0].activo, true);
+});
+
+test('cambiar de Iter a César antes de cobrar no transfiere avisos ni historial al nuevo perfil', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const nativeToken = await registerPushDevice(context);
+  await linkPushPlayer(context);
+  const session = await issueSession(context.pool, jwtConfig, {
+    id: ids.client, establecimiento_id: ids.tenant, rol: 'CLIENTE',
+  }, {});
+  await enqueuePushNotifications(context.pool, { tenantId: ids.tenant, tipo: 'PAGO_REGISTRADO',
+    titulo: 'Pago anterior', cuerpo: 'Pendiente de enviar a Iter', usuarioIds: [ids.client] });
+  await request(context.app).post('/api/auth/cliente/logout')
+    .send({ refresh_token: session.refresh.token, token_notificacion: nativeToken }).expect(204);
+  await request(context.app).post('/api/notificaciones/dispositivos')
+    .set('Authorization', `Bearer ${token(ids.otherClient, ids.tenant, 'CLIENTE')}`)
+    .send({ token: nativeToken, proveedor: 'FCM', plataforma: 'ANDROID' }).expect(201);
+  await addConsumption(context).expect(201);
+  await stopSession(context.pool, { actor: { userId: ids.admin, tenantId: ids.tenant, role: 'ADMIN' }, sessionId: ids.session });
+  const account = await getAccount(context.app);
+  const paid = await request(context.app).post(`/api/sesiones/${ids.session}/pagos`)
+    .set('Authorization', `Bearer ${token()}`)
+    .set('Idempotency-Key', '60000000-0000-4000-8000-000000000093')
+    .field('pago', JSON.stringify({ modo: 'TOTAL', version_cuenta: account.version,
+      monto_esperado_centavos: account.saldo_centavos,
+      asignaciones: [{ efectivo_centavos: account.saldo_centavos }] })).expect(201);
+  const messages = [];
+  await dispatchNotificationDeliveriesOnce(context.pool, { send: async (message) => { messages.push(message); return 'fcm/test'; } });
+  assert.equal(messages.length, 0);
+  const event = (await context.db.query(`SELECT payload FROM eventos_pendientes WHERE evento='pago:exitoso'`)).rows[0].payload;
+  assert.deepEqual(event.destinatarios_usuario_ids, [ids.client]);
+  assert.equal(event.establecimiento_id, ids.tenant);
+  const history = async (userId) => request(context.app).get('/api/mi-historial/cobros')
+    .set('Authorization', `Bearer ${token(userId, ids.tenant, 'CLIENTE')}`).expect(200);
+  assert.ok((await history(ids.client)).body.registros.some((row) => row.id === paid.body.pago_id));
+  assert.equal((await history(ids.otherClient)).body.registros.length, 0);
+  // Los próximos avisos de César sí se entregan con su propia identidad.
+  await enqueuePushNotifications(context.pool, { tenantId: ids.tenant, tipo: 'JUGADOR_AGREGADO',
+    titulo: 'Tu mesa está lista', cuerpo: 'Aviso de César', usuarioIds: [ids.otherClient] });
+  await dispatchNotificationDeliveriesOnce(context.pool, { send: async (message) => { messages.push(message); return 'fcm/cesar'; } });
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].data.destinatario_usuario_id, ids.otherClient);
+  assert.equal(messages[0].data.establecimiento_id, ids.tenant);
+});
+
+test('revalida el propietario de cada entrega ya reclamada antes de enviarla a FCM', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const firstToken = await registerPushDevice(context);
+  const secondToken = await registerPushDevice(context, ids.otherClient, 'segundo');
+  await enqueuePushNotifications(context.pool, { tenantId: ids.tenant, tipo: 'CONSUMO_AGREGADO',
+    titulo: 'Nuevo consumo', cuerpo: 'Agua', usuarioIds: [ids.client, ids.otherClient] });
+  const messages = [];
+  const result = await dispatchNotificationDeliveriesOnce(context.pool, { send: async (message) => {
+    messages.push(message);
+    // Mientras FCM procesa la primera entrega cambia la cuenta del otro teléfono del lote.
+    const pendingToken = message.token === firstToken ? secondToken : firstToken;
+    const newOwner = message.token === firstToken ? ids.client : ids.otherClient;
+    await request(context.app).post('/api/notificaciones/dispositivos')
+      .set('Authorization', `Bearer ${token(newOwner, ids.tenant, 'CLIENTE')}`)
+      .send({ token: pendingToken, proveedor: 'FCM', plataforma: 'ANDROID' }).expect(201);
+    return 'fcm/primera';
+  } });
+  assert.equal(result.reclamadas, 2);
+  assert.equal(result.enviadas, 1);
+  assert.equal(result.fallidas, 1);
+  assert.equal(messages.length, 1);
+  const stale = (await context.db.query(`SELECT estado,ultimo_error_codigo FROM notificaciones_entregas
+    WHERE estado='FALLIDA'`)).rows[0];
+  assert.equal(stale.ultimo_error_codigo, 'DESTINATARIO_NO_VIGENTE');
+});
+
+test('publicaciones notifican una vez al entrar en vigencia, sin spam por ediciones o preinscripciones', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await registerPushDevice(context);
+  await registerPushDevice(context, ids.otherClient, 'otro');
+  // Un dispositivo de otro establecimiento no debe recibir las novedades.
+  await context.db.query(`INSERT INTO dispositivos_notificacion
+    (id,establecimiento_id,usuario_id,proveedor,plataforma,token)
+    VALUES (gen_random_uuid(),$1,$2,'FCM','ANDROID',$3)`,
+  [ids.otherTenant, ids.otherAdmin, `fcm-externo-${'z'.repeat(120)}`]);
+  const create = async (title, from = '2026-12-08T12:00:00Z', until = '2030-01-01T00:00:00Z') => {
+    const response = await request(context.app).post('/api/publicaciones')
+      .set('Authorization', `Bearer ${token()}`).field('publicacion', JSON.stringify({
+        tipo: 'TORNEO', titulo: title, contenido: 'Información del establecimiento.',
+        vigente_desde: from, vigente_hasta: until,
+      })).expect(201);
+    return response.body.publicacion;
+  };
+  const news = await create('Torneo de esta tarde');
+  await create('Programado', '2026-12-09T12:00:00Z');
+  await create('Ya venció', '2020-01-01T00:00:00Z', '2021-01-01T00:00:00Z');
+  let now = new Date('2026-12-08T12:00:00Z');
+  const clock = () => new Date(now);
+  assert.equal(await processPublishedPublicationsOnce(context.pool, clock), 1);
+  assert.equal(await processPublishedPublicationsOnce(context.pool, clock), 0);
+  const messages = [];
+  const messaging = { send: async (message) => { messages.push(message); return `fcm/${messages.length}`; } };
+  assert.equal((await dispatchNotificationDeliveriesOnce(context.pool, messaging, clock)).enviadas, 2);
+  assert.ok(messages.every((message) => message.data.tipo === 'PUBLICACION_PUBLICADA'));
+  assert.ok(messages.every((message) => message.notification.body === 'Torneo de esta tarde'));
+  assert.ok(messages.every((message) => message.data.url === '/(app)/feed'));
+  await request(context.app).patch(`/api/publicaciones/${news.id}`)
+    .set('Authorization', `Bearer ${token()}`)
+    .field('publicacion', JSON.stringify({ version: 1, titulo: 'Título corregido' })).expect(200);
+  await registerTournament(context.pool, { actor: { userId: ids.client, tenantId: ids.tenant, role: 'CLIENTE' },
+    publicationId: news.id }, clock);
+  assert.equal(await processPublishedPublicationsOnce(context.pool, clock), 0);
+  now = new Date('2026-12-09T12:00:00Z');
+  assert.equal(await processPublishedPublicationsOnce(context.pool, clock), 1);
+  assert.equal((await dispatchNotificationDeliveriesOnce(context.pool, messaging, clock)).enviadas, 2);
+  assert.equal(messages.length, 4);
+  const removed = await create('Retirada antes de enviar');
+  assert.equal(await processPublishedPublicationsOnce(context.pool, clock), 1);
+  await request(context.app).post(`/api/publicaciones/${removed.id}/retirar`)
+    .set('Authorization', `Bearer ${token()}`).send({ version: 1, motivo: 'Evento cancelado' }).expect(200);
+  assert.equal((await dispatchNotificationDeliveriesOnce(context.pool, messaging, clock)).enviadas, 0);
+  const cancelled = (await context.db.query(`SELECT estado,ultimo_error_codigo FROM notificaciones_entregas
+    WHERE datos->>'publicacion_id'=$1`, [removed.id])).rows;
+  assert.equal(cancelled.length, 2);
+  assert.ok(cancelled.every((row) => row.estado === 'FALLIDA' && row.ultimo_error_codigo === 'PUBLICACION_NO_VIGENTE'));
+});
+
+test('push generales reintentan fuera de la transacción y no llegan a identidades revocadas', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await registerPushDevice(context);
+  await registerPushDevice(context, ids.otherClient, 'revocado');
+  let now = new Date('2026-12-08T12:00:00Z');
+  const clock = () => new Date(now);
+  await enqueuePushNotifications(context.pool, { tenantId: ids.tenant, tipo: 'CONSUMO_AGREGADO',
+    titulo: 'Nuevo consumo', cuerpo: 'Agua', claveEvento: 'prueba-reintento', now,
+    usuarioIds: [ids.client, ids.otherClient] });
+  await context.db.query('UPDATE usuarios_establecimientos SET activo=FALSE WHERE usuario_id=$1', [ids.otherClient]);
+  let inTransaction = false;
+  const trackedPool = { query: (...args) => context.pool.query(...args),
+    connect: async () => ({ release() {}, query: async (sql, params) => {
+      if (sql === 'BEGIN') inTransaction = true;
+      const result = await context.pool.query(sql, params);
+      if (sql === 'COMMIT' || sql === 'ROLLBACK') inTransaction = false;
+      return result;
+    } }) };
+  let attempts = 0;
+  const messaging = { send: async () => {
+    assert.equal(inTransaction, false);
+    attempts += 1;
+    if (attempts === 1) {
+      const error = new Error('FCM temporalmente no disponible.');
+      error.code = 'messaging/server-unavailable';
+      throw error;
+    }
+    return 'fcm/general-reintentada';
+  } };
+  assert.equal((await dispatchNotificationDeliveriesOnce(trackedPool, messaging, clock)).reintentos, 1);
+  assert.equal((await dispatchNotificationDeliveriesOnce(trackedPool, messaging, clock)).reclamadas, 0);
+  now = new Date('2026-12-08T12:00:31Z');
+  assert.equal((await dispatchNotificationDeliveriesOnce(trackedPool, messaging, clock)).enviadas, 1);
+  assert.equal(attempts, 2);
 });
 
 test('autentica, renueva y permite al ADMIN gestionar cuentas de cajero', async (t) => {
@@ -831,6 +1316,33 @@ test('ADMIN y CAJERO administran un feed vigente, aislado y auditado para client
   assert.deepEqual(events.rows[0].payload.destinatarios_usuario_ids.sort(), [ids.client, ids.otherClient].sort());
 });
 
+test('el feed respeta la vigencia exacta, informa hora del servidor y no almacena respuestas en caché', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const created = await request(context.app).post('/api/publicaciones')
+    .set('Authorization', `Bearer ${token()}`).field('publicacion', JSON.stringify({
+      tipo: 'NOTICIA', titulo: 'Publicación de un minuto', contenido: 'Solo visible durante su vigencia.',
+      vigente_desde: '2026-12-08T12:00:00Z', vigente_hasta: '2026-12-08T12:01:00Z',
+    })).expect(201);
+  const actor = { userId: ids.client, tenantId: ids.tenant, role: 'CLIENTE' };
+  const query = { limite: 50, offset: 0 };
+  for (const [time, count] of [
+    ['2026-12-08T11:59:59.999Z', 0], ['2026-12-08T12:00:00Z', 1],
+    ['2026-12-08T12:00:59.999Z', 1], ['2026-12-08T12:01:00Z', 0],
+  ]) {
+    const feed = await listFeed(context.pool, actor, query, () => new Date(time));
+    assert.equal(feed.publicaciones.length, count);
+    assert.equal(feed.hora_servidor, new Date(time).toISOString());
+  }
+  const versionConflict = await request(context.app).post(`/api/publicaciones/${created.body.publicacion.id}/retirar`)
+    .set('Authorization', `Bearer ${token()}`).send({ version: 99, motivo: 'Intento con versión obsoleta' }).expect(409);
+  assert.equal(versionConflict.body.error.code, 'PUBLICACION_CAMBIO');
+  assert.equal((await listFeed(context.pool, actor, query, () => new Date('2026-12-08T12:00:30Z'))).publicaciones.length, 1);
+  await request(context.app).get('/api/feed/publicaciones')
+    .set('Authorization', `Bearer ${token(ids.client, ids.tenant, 'CLIENTE')}`)
+    .expect(200).expect('Cache-Control', 'no-store');
+});
+
 test('clientes preinscriben torneos una sola vez y la lista pública conserva el historial', async (t) => {
   const context = await setup();
   t.after(() => context.db.close());
@@ -945,6 +1457,104 @@ test('clientes preinscriben torneos una sola vez y la lista pública conserva el
     WHERE evento='feed:actualizado' AND payload->>'publicacion_id'=$1`, [publication.id]);
   assert.equal(events.rows.filter((row) => row.cambio === 'PREINSCRIPCION_REGISTRADA').length, 2);
   assert.equal(events.rows.filter((row) => row.cambio === 'PREINSCRIPCION_CANCELADA').length, 1);
+});
+
+test('solo el personal ve clientes conectados reales, deduplicados y aislados por establecimiento', async (t) => {
+  let sockets = [];
+  const context = await setup({ getClientSockets: async () => sockets });
+  t.after(() => context.db.close());
+  const connection = (userId, role = 'CLIENTE', tenantId = ids.tenant, since = '2026-12-08T12:00:00Z') => ({
+    connected: true, data: { actor: { userId, role, tenantId }, conectado_en: since },
+  });
+  sockets = [connection(ids.client), connection(ids.client, 'CLIENTE', ids.tenant, '2026-12-08T12:01:00Z'),
+    connection(ids.otherClient), connection(ids.admin, 'ADMIN'), connection(ids.cashier, 'CAJERO'),
+    connection(ids.otherAdmin, 'CLIENTE', ids.otherTenant), { ...connection(ids.otherClient), connected: false }];
+  const response = await request(context.app).get('/api/clientes/conectados')
+    .set('Authorization', `Bearer ${token()}`).expect(200).expect('Cache-Control', 'no-store');
+  assert.equal(response.body.total, 2);
+  const user = response.body.usuarios.find((entry) => entry.id === ids.client);
+  assert.deepEqual(Object.keys(user).sort(), ['id', 'nombre', 'foto_url', 'conectado_desde', 'conexiones'].sort());
+  assert.equal(user.conexiones, 2);
+  assert.equal(user.conectado_desde, '2026-12-08T12:00:00.000Z');
+  await request(context.app).get('/api/clientes/conectados')
+    .set('Authorization', `Bearer ${token(ids.cashier, ids.tenant, 'CAJERO')}`).expect(200);
+  await request(context.app).get('/api/clientes/conectados')
+    .set('Authorization', `Bearer ${token(ids.client, ids.tenant, 'CLIENTE')}`).expect(403);
+  await request(context.app).get('/api/clientes/conectados').expect(401);
+  await request(context.app).get('/api/clientes/conectados')
+    .set('Authorization', `Bearer ${token(ids.otherAdmin, ids.otherTenant)}`).expect(200)
+    .expect(({ body }) => assert.equal(body.total, 0));
+  await context.db.query('UPDATE usuarios_establecimientos SET activo=FALSE WHERE usuario_id=$1', [ids.otherClient]);
+  await request(context.app).get('/api/clientes/conectados')
+    .set('Authorization', `Bearer ${token()}`).expect(200).expect(({ body }) => assert.equal(body.total, 1));
+  sockets = [];
+  await request(context.app).get('/api/clientes/conectados')
+    .set('Authorization', `Bearer ${token()}`).expect(200)
+    .expect(({ body }) => { assert.equal(body.total, 0); assert.deepEqual(body.usuarios, []); });
+});
+
+test('el POS puede leer el chat como CAJERO y no pierde el último mensaje al paginar', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await context.db.query(`INSERT INTO chat_mensajes
+    (id,establecimiento_id,usuario_id,contenido,creado_en)
+    SELECT gen_random_uuid(),$1,$2,'Mensaje ' || n,NOW() - (4-n)*INTERVAL '1 minute'
+    FROM generate_series(1,3) n`, [ids.tenant, ids.client]);
+  const cashierToken = token(ids.cashier, ids.tenant, 'CAJERO');
+  const recent = await request(context.app).get('/api/chat/mensajes?limite=2&offset=0')
+    .set('Authorization', `Bearer ${cashierToken}`).expect(200);
+  assert.deepEqual(recent.body.mensajes.map((message) => message.contenido), ['Mensaje 2', 'Mensaje 3']);
+  assert.equal(recent.body.paginacion.hay_mas, true);
+  assert.equal(Object.hasOwn(recent.body.mensajes[0], 'autor_id'), false);
+  const older = await request(context.app).get('/api/chat/mensajes?limite=2&offset=2')
+    .set('Authorization', `Bearer ${cashierToken}`).expect(200);
+  assert.deepEqual(older.body.mensajes.map((message) => message.contenido), ['Mensaje 1']);
+  assert.equal(older.body.paginacion.hay_mas, false);
+});
+
+test('CAJERO y ADMIN escriben en el chat de clientes sin ampliar la moderación del cajero', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  const cashierToken = token(ids.cashier, ids.tenant, 'CAJERO');
+  const response = await request(context.app).post('/api/chat/mensajes')
+    .set('Authorization', `Bearer ${cashierToken}`).send({ contenido: '  Bienvenidos al establecimiento  ' }).expect(201);
+  assert.equal(response.body.mensaje.contenido, 'Bienvenidos al establecimiento');
+  assert.equal(response.body.mensaje.autor.nombre, 'Cajero');
+  assert.equal(response.body.mensaje.es_propio, true);
+  const clientView = await request(context.app).get('/api/chat/mensajes')
+    .set('Authorization', `Bearer ${token(ids.client, ids.tenant, 'CLIENTE')}`).expect(200);
+  assert.equal(clientView.body.mensajes[0].id, response.body.mensaje.id);
+  assert.equal(clientView.body.mensajes[0].es_propio, false);
+  const event = (await context.db.query(`SELECT payload FROM eventos_pendientes
+    WHERE evento='chat:actualizado' AND payload->>'mensaje_id'=$1`, [response.body.mensaje.id])).rows[0];
+  assert.ok(event.payload.destinatarios_usuario_ids.includes(ids.client));
+  assert.ok(event.payload.destinatarios_usuario_ids.includes(ids.otherClient));
+  await request(context.app).get('/api/chat/mensajes')
+    .set('Authorization', `Bearer ${token(ids.otherAdmin, ids.otherTenant)}`).expect(200)
+    .expect(({ body }) => assert.equal(body.mensajes.length, 0));
+  await request(context.app).patch(`/api/chat/mensajes/${response.body.mensaje.id}/fijar`)
+    .set('Authorization', `Bearer ${cashierToken}`).send({ fijado: true }).expect(403);
+  await request(context.app).get('/api/chat/reportes').set('Authorization', `Bearer ${cashierToken}`).expect(403);
+  const adminMessage = await request(context.app).post('/api/chat/mensajes')
+    .set('Authorization', `Bearer ${token()}`).send({ contenido: 'Mensaje del administrador' }).expect(201);
+  assert.equal(adminMessage.body.mensaje.autor_id, ids.admin);
+  for (const contenido of ['', '   ', 'a'.repeat(1001)]) {
+    await request(context.app).post('/api/chat/mensajes')
+      .set('Authorization', `Bearer ${cashierToken}`).send({ contenido }).expect(400);
+  }
+  await request(context.app).post('/api/chat/mensajes').send({ contenido: 'Sin autenticación' }).expect(401);
+});
+
+test('la escritura del cajero conserva el límite de ocho mensajes por minuto', async (t) => {
+  const context = await setup();
+  t.after(() => context.db.close());
+  await context.db.query(`INSERT INTO chat_mensajes (id,establecimiento_id,usuario_id,contenido,creado_en)
+    SELECT gen_random_uuid(),$1,$2,'Mensaje previo ' || n,NOW() FROM generate_series(1,8) n`, [ids.tenant, ids.cashier]);
+  await request(context.app).post('/api/chat/mensajes')
+    .set('Authorization', `Bearer ${token(ids.cashier, ids.tenant, 'CAJERO')}`)
+    .send({ contenido: 'Mensaje que excede el límite' }).expect(429)
+    .expect(({ body }) => assert.equal(body.error.code, 'CHAT_FRECUENCIA_EXCEDIDA'));
+  assert.equal((await context.db.query('SELECT count(*)::int AS total FROM chat_mensajes')).rows[0].total, 8);
 });
 
 test('chat global intercambia mensajes y ADMIN modera con aislamiento y auditoría', async (t) => {

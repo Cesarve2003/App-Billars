@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { uuid } from './pagos.js';
+import { fcmToken } from './notificaciones.js';
+import { emailAddress } from './campos.js';
 
-const email = z.email().trim().toLowerCase().max(254);
+const email = emailAddress();
 const password = z.string().min(10).max(128);
 
 export const loginSchema = z.object({
@@ -13,6 +15,9 @@ export const loginSchema = z.object({
 const authToken = z.string().trim().min(20).max(10000);
 export const firebaseClientLoginSchema = z.object({ id_token: authToken }).strict();
 export const clientRefreshSchema = z.object({ refresh_token: authToken }).strict();
+export const clientLogoutSchema = z.object({
+  refresh_token: authToken, token_notificacion: fcmToken.optional(),
+}).strict();
 
 export const changePasswordSchema = z.object({
   password_actual: password,

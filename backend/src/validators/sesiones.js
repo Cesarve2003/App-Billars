@@ -35,6 +35,10 @@ export const reasonSchema = z.object({
   motivo: z.string().trim().min(3).max(500),
 }).strict();
 
+export const closeZeroBalanceSchema = reasonSchema.extend({
+  version_cuenta: z.number().int().positive(),
+}).strict();
+
 export const extendSessionSchema = z.object({
   segundos: z.number().int().min(60).max(86400),
   motivo: z.string().trim().min(3).max(500),

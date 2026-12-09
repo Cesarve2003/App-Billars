@@ -17,7 +17,7 @@ function parseMultipart(value, schema) {
 
 export function createPublicationController({ pool, storage, maxReceiptBytes }) {
   return {
-    feed: async (req, res) => res.json(await listFeed(pool, req.actor, req.validatedQuery)),
+    feed: async (req, res) => res.set('Cache-Control', 'no-store').json(await listFeed(pool, req.actor, req.validatedQuery)),
     registerTournament: async (req, res) => {
       const registration = await registerTournament(pool, {
         actor: req.actor, publicationId: req.params.publicationId,

@@ -30,7 +30,7 @@ import {
   updateProductSchema, updateSupplierSchema,
 } from '../validators/catalogo.js';
 import {
-  addPlayerSchema, changeModalitySchema, extendSessionSchema, openSessionSchema, playerParamsSchema,
+  addPlayerSchema, changeModalitySchema, closeZeroBalanceSchema, extendSessionSchema, openSessionSchema, playerParamsSchema,
   reasonSchema, sessionOperationParamsSchema, tableSessionParamsSchema,
 } from '../validators/sesiones.js';
 import { cashMovementSchema, closeShiftSchema, openShiftSchema, shiftParamsSchema } from '../validators/caja.js';
@@ -38,7 +38,7 @@ import {
   historyQuerySchema, personalHistoryParamsSchema, staffHistoryParamsSchema,
 } from '../validators/historial.js';
 import {
-  changePasswordSchema, clientRefreshSchema, createCashierSchema, firebaseClientLoginSchema,
+  changePasswordSchema, clientLogoutSchema, clientRefreshSchema, createCashierSchema, firebaseClientLoginSchema,
   loginSchema, resetStaffPasswordSchema, staffParamsSchema, updateStaffSchema,
 } from '../validators/auth.js';
 import { clientSearchSchema } from '../validators/clientes.js';
@@ -86,7 +86,7 @@ export function createApiRouter(dependencies) {
   router.post('/auth/logout', auth.logout);
   router.post('/auth/cliente/firebase', validateBody(firebaseClientLoginSchema), auth.clientFirebase);
   router.post('/auth/cliente/refresh', validateBody(clientRefreshSchema), auth.clientRefresh);
-  router.post('/auth/cliente/logout', validateBody(clientRefreshSchema), auth.clientLogout);
+  router.post('/auth/cliente/logout', validateBody(clientLogoutSchema), auth.clientLogout);
   router.use(authenticate(dependencies.pool, dependencies.jwt));
   router.get('/auth/me', auth.me);
   router.post('/auth/cambiar-clave', validateBody(changePasswordSchema), auth.changePassword);
@@ -105,7 +105,7 @@ export function createApiRouter(dependencies) {
   router.post('/notificaciones/dispositivos/desactivar', requireRoles('CLIENTE'),
     validateBody(deactivateNotificationDeviceSchema), notifications.deactivateDevice);
   router.get('/chat/mensajes', validateQuery(chatListSchema), chat.list);
-  router.post('/chat/mensajes', requireRoles('CLIENTE'), validateBody(createChatMessageSchema), chat.create);
+  router.post('/chat/mensajes', requireRoles('CLIENTE', 'CAJERO', 'ADMIN'), validateBody(createChatMessageSchema), chat.create);
   router.post('/chat/mensajes/:messageId/reportar', requireRoles('CLIENTE'),
     validateParams(chatMessageParamsSchema), validateBody(chatReasonSchema), chat.report);
   router.get('/chat/reportes', requireRoles('ADMIN'), validateQuery(chatReportListSchema), chat.reports);
@@ -120,6 +120,7 @@ export function createApiRouter(dependencies) {
   router.post('/chat/reportes/:reportId/resolver', requireRoles('ADMIN'),
     validateParams(chatReportParamsSchema), validateBody(chatResolveReportSchema), chat.resolveReport);
   router.use(requireRoles('ADMIN', 'CAJERO'));
+  router.get('/clientes/conectados', clients.connected);
   router.get('/notificaciones/alertas-pos', notifications.pendingPosAlerts);
   router.post('/notificaciones/alertas-pos/:alertId/reconocer',
     validateParams(timeAlertParamsSchema), notifications.acknowledgePosAlert);
@@ -191,6 +192,8 @@ export function createApiRouter(dependencies) {
   router.delete('/sesiones/:sessionId/jugadores/:playerId',
     validateParams(playerParamsSchema), sessions.removePlayer);
   router.post('/sesiones/:sessionId/detener', validateParams(sessionOperationParamsSchema), sessions.stop);
+  router.post('/sesiones/:sessionId/cerrar-sin-saldo', validateParams(sessionOperationParamsSchema),
+    validateBody(closeZeroBalanceSchema), sessions.closeWithoutBalance);
   router.post('/sesiones/:sessionId/cancelar', validateParams(sessionOperationParamsSchema),
     validateBody(reasonSchema), sessions.cancel);
   router.get('/sesiones/:sessionId/cuenta', validateParams(sessionParamsSchema), accounts.get);

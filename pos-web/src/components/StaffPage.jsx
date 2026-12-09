@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   ApiError, createStaffUser, getStaffUsers, resetStaffUserPassword, updateStaffUser,
 } from '../api.js';
+import PasswordInput from './PasswordInput.jsx';
 
 export default function StaffPage({ token }) {
   const [staff, setStaff] = useState([]);
@@ -36,9 +37,9 @@ export default function StaffPage({ token }) {
     <form className="card operation-panel" onSubmit={create}>
       <span className="eyebrow">Solo ADMIN</span><h2>Crear cuenta de cajero</h2>
       <div className="form-grid">
-        <label>Nombre<input value={form.nombre} onChange={(event) => setForm((current) => ({ ...current, nombre: event.target.value }))} required /></label>
-        <label>Correo<input type="email" value={form.correo} onChange={(event) => setForm((current) => ({ ...current, correo: event.target.value }))} required /></label>
-        <label className="wide">Contraseña temporal<input aria-label="Contraseña temporal" type="password" minLength="10" value={form.password_temporal} onChange={(event) => setForm((current) => ({ ...current, password_temporal: event.target.value }))} required /></label>
+        <label>Nombre<input minLength={2} maxLength={120} autoComplete="name" value={form.nombre} onChange={(event) => setForm((current) => ({ ...current, nombre: event.target.value }))} required /></label>
+        <label>Correo<input type="email" inputMode="email" maxLength={254} autoComplete="email" autoCapitalize="none" spellCheck={false} value={form.correo} onChange={(event) => setForm((current) => ({ ...current, correo: event.target.value }))} required /></label>
+        <label className="wide">Contraseña temporal<PasswordInput aria-label="Contraseña temporal" value={form.password_temporal} onChange={(event) => setForm((current) => ({ ...current, password_temporal: event.target.value }))} required /></label>
       </div><button className="primary-button">Crear cajero</button>
     </form>
     <section className="card operation-panel"><div className="section-heading"><div><span className="eyebrow">Accesos</span><h2>Personal del establecimiento</h2></div></div>
@@ -50,7 +51,7 @@ export default function StaffPage({ token }) {
       </article>)}</div>
     </section>
     {reset && <form className="card operation-panel" onSubmit={submitReset}><h2>Restablecer clave de {reset.nombre}</h2>
-      <label>Nueva contraseña temporal<input aria-label="Nueva contraseña temporal" type="password" minLength="10" value={reset.password} onChange={(event) => setReset((current) => ({ ...current, password: event.target.value }))} required /></label>
+      <label>Nueva contraseña temporal<PasswordInput aria-label="Nueva contraseña temporal" value={reset.password} onChange={(event) => setReset((current) => ({ ...current, password: event.target.value }))} required /></label>
       <button className="primary-button">Guardar y revocar sesiones</button></form>}
   </div>;
 }

@@ -1,18 +1,19 @@
 import { z } from 'zod';
+import { queryInteger } from './campos.js';
 
 const dateTime = z.iso.datetime({ offset: true });
 
 export const publicationParamsSchema = z.object({ publicationId: z.uuid() }).strict();
 
 export const publicationListSchema = z.object({
-  limite: z.coerce.number().int().min(1).max(100).default(20),
-  offset: z.coerce.number().int().min(0).default(0),
+  limite: queryInteger(1, 100).default(20),
+  offset: queryInteger(0).default(0),
   estado: z.enum(['PUBLICADA', 'RETIRADA', 'TODAS']).default('TODAS'),
 }).strict();
 
 export const feedListSchema = z.object({
-  limite: z.coerce.number().int().min(1).max(50).default(20),
-  offset: z.coerce.number().int().min(0).default(0),
+  limite: queryInteger(1, 50).default(20),
+  offset: queryInteger(0).default(0),
 }).strict();
 
 export const createPublicationSchema = z.object({

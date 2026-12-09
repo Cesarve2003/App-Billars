@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import {
   ApiError, closeCashShift, getCurrentCashShift, openCashShift, registerCashMovement,
 } from '../api.js';
-import { formatMoney } from '../payment.js';
+import { centsFromInput, formatMoney } from '../payment.js';
 import CashShiftReport from './CashShiftReport.jsx';
+import NumericInput from './NumericInput.jsx';
 
-const toCents = (value) => Math.max(0, Math.round((Number.parseFloat(value) || 0) * 100));
+const toCents = centsFromInput;
 
 function normalizeError(error) {
   return error instanceof ApiError ? error : new ApiError(0, 'RED_INDISPONIBLE', 'No se pudo conectar con el servidor.');
@@ -72,7 +73,7 @@ export default function CashPage({ token }) {
         <form className="card operation-panel cash-open" onSubmit={submitOpen}>
           <span className="eyebrow">Inicio obligatorio</span><h2>Abrir turno de caja</h2>
           <p>Todo cobro quedará vinculado al turno del usuario autenticado.</p>
-          <label>Fondo inicial (opcional)<input aria-label="Fondo inicial" type="number" min="0" step="0.01" value={openingFund} onChange={(event) => setOpeningFund(event.target.value)} /></label>
+          <label>Fondo inicial (opcional)<NumericInput aria-label="Fondo inicial" min="0" max="10000000" step="0.01" value={openingFund} onChange={(event) => setOpeningFund(event.target.value)} /></label>
           <button className="primary-button">Abrir turno</button>
         </form>
       ) : (
@@ -85,14 +86,14 @@ export default function CashPage({ token }) {
             <form className="card operation-panel" onSubmit={submitMovement}>
               <h2>Egreso o retiro</h2>
               <label>Tipo<select value={movement.tipo} onChange={(event) => setMovement((current) => ({ ...current, tipo: event.target.value }))}><option value="EGRESO">Egreso</option><option value="RETIRO">Retiro</option></select></label>
-              <label>Monto<input aria-label="Monto del movimiento" type="number" min="0.01" step="0.01" value={movement.monto} onChange={(event) => setMovement((current) => ({ ...current, monto: event.target.value }))} required /></label>
-              <label>Motivo<textarea value={movement.motivo} onChange={(event) => setMovement((current) => ({ ...current, motivo: event.target.value }))} minLength="3" required /></label>
+              <label>Monto<NumericInput aria-label="Monto del movimiento" min="0.01" max="10000000" step="0.01" value={movement.monto} onChange={(event) => setMovement((current) => ({ ...current, monto: event.target.value }))} required /></label>
+              <label>Motivo<textarea value={movement.motivo} onChange={(event) => setMovement((current) => ({ ...current, motivo: event.target.value }))} minLength="3" maxLength={500} required /></label>
               <button className="secondary-button">Registrar movimiento</button>
             </form>
             <form className="card operation-panel" onSubmit={submitClose}>
               <h2>Cerrar y arquear</h2>
-              <label>Efectivo contado<input aria-label="Efectivo contado" type="number" min="0" step="0.01" value={closing.contado} onChange={(event) => setClosing((current) => ({ ...current, contado: event.target.value }))} required /></label>
-              <label>Observación<textarea value={closing.observacion} onChange={(event) => setClosing((current) => ({ ...current, observacion: event.target.value }))} /></label>
+              <label>Efectivo contado<NumericInput aria-label="Efectivo contado" min="0" max="10000000" step="0.01" value={closing.contado} onChange={(event) => setClosing((current) => ({ ...current, contado: event.target.value }))} required /></label>
+              <label>Observación<textarea value={closing.observacion} onChange={(event) => setClosing((current) => ({ ...current, observacion: event.target.value }))} maxLength={500} /></label>
               <button className="primary-button">Cerrar turno</button>
             </form>
           </div>

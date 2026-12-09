@@ -28,12 +28,59 @@ describe('ChatModerationPage', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<ChatModerationPage token="jwt-admin" />);
+    await user.click(await screen.findByRole('button', { name: /Moderación/ }));
     expect((await screen.findAllByText('Mensaje para los jugadores')).length).toBe(2);
     expect(screen.getByText('Contenido inapropiado')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Fijar' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining(`/chat/mensajes/${message.id}/fijar`),
       expect.objectContaining({ method: 'PATCH' })));
     expect(await screen.findByText('Mensaje fijado.')).toBeInTheDocument();
+  });
+
+  it('permite al CAJERO ver el chat sin consultar reportes ni ofrecer acciones de ADMIN', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ mensajes: [message] }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ChatModerationPage token="jwt-cajero" role="CAJERO" connected />);
+    expect(await screen.findByText(message.contenido)).toBeInTheDocument();
+    expect(screen.getByRole('log', { name: 'Mensajes del chat global' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Moderación/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Fijar' })).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toContain('/chat/mensajes');
+  });
+
+  it('refresca la conversación al recibir una revisión de Socket.io', async () => {
+    let messages = [message];
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ mensajes: messages })));
+    const { rerender } = render(<ChatModerationPage token="jwt-cajero" role="CAJERO" refreshKey={0} />);
+    await screen.findByText(message.contenido);
+    messages = [...messages, { ...message, id: 'message-2', contenido: 'Mensaje desde el celular' }];
+    rerender(<ChatModerationPage token="jwt-cajero" role="CAJERO" refreshKey={1} />);
+    expect(await screen.findByText('Mensaje desde el celular')).toBeInTheDocument();
+  });
+
+  it('el cajero envía con su sesión autenticada y ve el mensaje confirmado sin acceder a moderación', async () => {
+    const user = userEvent.setup();
+    let messages = [];
+    const fetchMock = vi.fn(async (url, options = {}) => {
+      if (options.method === 'POST') {
+        expect(url).toContain('/chat/mensajes');
+        expect(options.headers.Authorization).toBe('Bearer jwt-cajero');
+        expect(JSON.parse(options.body)).toEqual({ contenido: 'Hola desde caja' });
+        const sent = { ...message, autor: { nombre: 'Cajero', foto_url: null }, es_propio: true, contenido: 'Hola desde caja' };
+        messages = [sent];
+        return jsonResponse({ mensaje: sent }, 201);
+      }
+      return jsonResponse({ mensajes: messages });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ChatModerationPage token="jwt-cajero" role="CAJERO" connected />);
+    await screen.findByText(/Todavía no hay mensajes/);
+    await user.type(screen.getByRole('textbox', { name: 'Mensaje al chat global' }), 'Hola desde caja');
+    await user.click(screen.getByRole('button', { name: 'Enviar', exact: true }));
+    expect(await screen.findByText('Hola desde caja')).toBeInTheDocument();
+    expect(screen.getByText('Cajero · Tú')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => url.includes('/chat/reportes'))).toBe(false);
   });
 });
 

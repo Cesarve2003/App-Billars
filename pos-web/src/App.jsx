@@ -15,6 +15,7 @@ import ChangePasswordPage from './components/ChangePasswordPage.jsx';
 import StaffPage from './components/StaffPage.jsx';
 import FeedPage from './components/FeedPage.jsx';
 import ChatModerationPage from './components/ChatModerationPage.jsx';
+import ConnectedClientsPage from './components/ConnectedClientsPage.jsx';
 import NotificationCenter from './components/NotificationCenter.jsx';
 import ToastStack from './components/ToastStack.jsx';
 import { connectPosSocket } from './realtime.js';
@@ -37,7 +38,7 @@ export default function App({ socketFactory = connectPosSocket }) {
   const [notificaciones, setNotificaciones] = useState([]);
   const [toasts, setToasts] = useState([]);
   const [acknowledgingAlert, setAcknowledgingAlert] = useState(false);
-  const [realtimeRevision, setRealtimeRevision] = useState({ tables: 0, history: 0, account: 0, feed: 0, chat: 0 });
+  const [realtimeRevision, setRealtimeRevision] = useState({ tables: 0, history: 0, account: 0, feed: 0, chat: 0, presence: 0 });
   const abortRef = useRef(null);
   const realtimeAbortRef = useRef(null);
   const activeSessionRef = useRef('');
@@ -116,6 +117,7 @@ export default function App({ socketFactory = connectPosSocket }) {
     socket.on('connect_error', () => setSocketStatus('disconnected'));
 
     const refresh = (payload = {}) => setRealtimeRevision((current) => ({
+      ...current,
       tables: current.tables + 1,
       history: current.history + 1,
       feed: current.feed,
@@ -138,6 +140,9 @@ export default function App({ socketFactory = connectPosSocket }) {
     const refreshChat = () => setRealtimeRevision((current) => ({ ...current, chat: current.chat + 1 }));
     socket.on('chat:actualizado', refreshChat);
     socket.on('chat:moderacion', refreshChat);
+    socket.on('clientes:conexion-actualizada', () => setRealtimeRevision((current) => ({
+      ...current, presence: current.presence + 1,
+    })));
     socket.on('sesion:alerta-dos-minutos', (payload) => {
       setTimeAlerts((current) => current.some((alert) => alert.id === payload.alerta_id)
         ? current : [...current, {
@@ -266,7 +271,8 @@ export default function App({ socketFactory = connectPosSocket }) {
           <button className={screen === 'catalogo' ? 'active' : ''} type="button" onClick={() => setScreen('catalogo')}>Catálogo</button>
           <button className={screen === 'historiales' ? 'active' : ''} type="button" onClick={() => setScreen('historiales')}>Historiales</button>
           <button className={screen === 'feed' ? 'active' : ''} type="button" onClick={() => setScreen('feed')}>Feed</button>
-          {auth.user.rol === 'ADMIN' && <button className={screen === 'chat' ? 'active' : ''} type="button" onClick={() => setScreen('chat')}>Chat</button>}
+          <button className={screen === 'chat' ? 'active' : ''} type="button" onClick={() => setScreen('chat')}>Chat</button>
+          <button className={screen === 'conectados' ? 'active' : ''} type="button" onClick={() => setScreen('conectados')}>Conectados</button>
           {auth.user.rol === 'ADMIN' && <button className={screen === 'personal' ? 'active' : ''} type="button" onClick={() => setScreen('personal')}>Personal</button>}
           <button className={screen === 'configuracion' ? 'active' : ''} type="button" onClick={() => setScreen('configuracion')}>Configuración</button>
         </nav>
@@ -285,15 +291,15 @@ export default function App({ socketFactory = connectPosSocket }) {
 
       <main id="main">
         <section className="hero">
-          <span className="eyebrow">{screen === 'chat' ? 'Moderación comunitaria' : screen === 'feed' ? 'Comunidad y novedades' : screen === 'cobros' ? 'Cobro seguro' : screen === 'caja' ? 'Turno y arqueo' : screen === 'catalogo' ? 'Stock y Kardex' : screen === 'historiales' ? 'Trazabilidad completa' : screen === 'personal' ? 'Accesos del equipo' : screen === 'mesas' ? 'Operación en vivo' : 'Control del establecimiento'}</span>
-          <h1>{screen === 'chat' ? 'Chat global de jugadores' : screen === 'feed' ? 'Feed de noticias y torneos' : screen === 'cobros' ? 'Cobros en efectivo y transferencia' : screen === 'caja' ? 'Caja del personal' : screen === 'catalogo' ? 'Catálogo e inventario' : screen === 'historiales' ? 'Historiales del establecimiento' : screen === 'personal' ? 'Personal y credenciales' : screen === 'mesas' ? 'Mesas y cronómetros' : 'Configuración administrativa'}</h1>
-          <p>{screen === 'chat' ? 'Revise reportes, fije mensajes, retire contenido y silencie clientes cuando sea necesario.' : screen === 'feed' ? 'Publique noticias, promociones y torneos con imagen y vigencia para la aplicación móvil.' : screen === 'cobros' ? 'Distribuya el cobro por integrante y registre efectivo, transferencia o ambas formas.' : screen === 'caja' ? 'Abra su turno antes de cobrar y registre retiros, egresos y arqueo.' : screen === 'catalogo' ? 'Configure productos, proveedores, precios y existencias del local.' : screen === 'historiales' ? 'Consulte sesiones, cobros, comandas, inventario, caja y acciones del personal.' : screen === 'personal' ? 'Cree cajeros, controle su acceso y restablezca credenciales temporales.' : screen === 'mesas' ? 'Controle sesiones libres o programadas, jugadores, pausas y extensiones.' : 'Administre los datos, la tarifa vigente y las mesas sin editar código.'}</p>
+          <span className="eyebrow">{screen === 'conectados' ? 'Conexiones en tiempo real' : screen === 'chat' ? 'Comunidad en tiempo real' : screen === 'feed' ? 'Comunidad y novedades' : screen === 'cobros' ? 'Cobro seguro' : screen === 'caja' ? 'Turno y arqueo' : screen === 'catalogo' ? 'Stock y Kardex' : screen === 'historiales' ? 'Trazabilidad completa' : screen === 'personal' ? 'Accesos del equipo' : screen === 'mesas' ? 'Operación en vivo' : 'Control del establecimiento'}</span>
+          <h1>{screen === 'conectados' ? 'Usuarios conectados a la app' : screen === 'chat' ? 'Chat global de jugadores' : screen === 'feed' ? 'Feed de noticias y torneos' : screen === 'cobros' ? 'Cobros en efectivo y transferencia' : screen === 'caja' ? 'Caja del personal' : screen === 'catalogo' ? 'Catálogo e inventario' : screen === 'historiales' ? 'Historiales del establecimiento' : screen === 'personal' ? 'Personal y credenciales' : screen === 'mesas' ? 'Mesas y cronómetros' : 'Configuración administrativa'}</h1>
+          <p>{screen === 'conectados' ? 'Visualice únicamente los clientes que mantienen una conexión activa con la aplicación.' : screen === 'chat' ? 'Participe en la conversación de los jugadores en vivo. El ADMIN también puede revisar reportes y moderar el contenido.' : screen === 'feed' ? 'Publique noticias, promociones y torneos con imagen y vigencia para la aplicación móvil.' : screen === 'cobros' ? 'Distribuya el cobro por integrante y registre efectivo, transferencia o ambas formas.' : screen === 'caja' ? 'Abra su turno antes de cobrar y registre retiros, egresos y arqueo.' : screen === 'catalogo' ? 'Configure productos, proveedores, precios y existencias del local.' : screen === 'historiales' ? 'Consulte sesiones, cobros, comandas, inventario, caja y acciones del personal.' : screen === 'personal' ? 'Cree cajeros, controle su acceso y restablezca credenciales temporales.' : screen === 'mesas' ? 'Controle sesiones libres o programadas, jugadores, pausas y extensiones.' : 'Administre los datos, la tarifa vigente y las mesas sin editar código.'}</p>
         </section>
 
         {screen === 'cobros' ? <>
         <form className="session-loader card" onSubmit={loadAccount}>
           <div className="loader-grid">
-            <input aria-label="ID de sesión" type="text" autoComplete="off" placeholder="UUID de la sesión" value={sessionInput} onChange={(event) => setSessionInput(event.target.value)} required />
+            <input aria-label="ID de sesión" type="text" minLength={36} maxLength={36} pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" autoComplete="off" spellCheck={false} placeholder="UUID de la sesión" value={sessionInput} onChange={(event) => setSessionInput(event.target.value)} required />
              <button className="secondary-button" type="submit" disabled={loading || !sessionInput.trim()}>{loading ? 'Cargando…' : 'Cargar cuenta'}</button>
           </div>
         </form>
@@ -302,8 +308,9 @@ export default function App({ socketFactory = connectPosSocket }) {
 
         {paymentResult && (
           <div className={`alert page-alert ${releasedByServer ? 'alert-success' : 'alert-info'}`} role="status">
-            <strong>{releasedByServer ? 'Mesa liberada por el servidor' : 'Pago registrado'}</strong>
-            <span>Pago {paymentResult.numero_comprobante || paymentResult.pago_id} por {formatMoney(paymentResult.monto_centavos)}.</span>
+            <strong>{paymentResult.sin_cobro ? 'Cuenta cerrada sin saldo pendiente' : releasedByServer ? 'Mesa liberada por el servidor' : 'Pago registrado'}</strong>
+            {paymentResult.sin_cobro ? <span>No se registró un pago adicional.{releasedByServer ? ' La mesa quedó disponible.' : ''}</span>
+              : <span>Pago {paymentResult.numero_comprobante || paymentResult.pago_id} por {formatMoney(paymentResult.monto_centavos)}.</span>}
             {paymentResult.tiempo && paymentResult.tiempo.diferencia_centavos !== 0 && (
               <span>Tiempo calculado: {formatMoney(paymentResult.tiempo.importe_calculado_centavos)}; tiempo cobrado: {formatMoney(paymentResult.tiempo.importe_cobrado_centavos)}.</span>
             )}
@@ -320,13 +327,14 @@ export default function App({ socketFactory = connectPosSocket }) {
                 token={token}
                 sessionId={activeSessionId}
                 onPaid={handlePaid}
+                onClosed={handlePaid}
                 onAccountUpdated={setAccount}
                 onConflict={() => loadAccount(null, activeSessionId)}
               />
             ) : <div className="card closed-card"><h2>Sesión finalizada</h2><p>El servidor no permite registrar más cobros en esta sesión.</p></div>}
           </div>
         )}
-        </> : screen === 'mesas' ? <TablesPage token={token} onCharge={openSessionCharge} refreshKey={realtimeRevision.tables} /> : screen === 'caja' ? <CashPage token={token} /> : screen === 'catalogo' ? <CatalogPage token={token} role={auth.user.rol} /> : screen === 'historiales' ? <HistoryPage token={token} refreshKey={realtimeRevision.history} /> : screen === 'feed' ? <FeedPage token={token} role={auth.user.rol} refreshKey={realtimeRevision.feed} /> : screen === 'chat' && auth.user.rol === 'ADMIN' ? <ChatModerationPage token={token} refreshKey={realtimeRevision.chat} /> : screen === 'personal' ? <StaffPage token={token} /> : <ConfigurationPage token={token} />}
+        </> : screen === 'mesas' ? <TablesPage token={token} onCharge={openSessionCharge} refreshKey={realtimeRevision.tables} /> : screen === 'caja' ? <CashPage token={token} /> : screen === 'catalogo' ? <CatalogPage token={token} role={auth.user.rol} /> : screen === 'historiales' ? <HistoryPage token={token} refreshKey={realtimeRevision.history} /> : screen === 'feed' ? <FeedPage token={token} role={auth.user.rol} refreshKey={realtimeRevision.feed} /> : screen === 'chat' ? <ChatModerationPage token={token} role={auth.user.rol} connected={socketStatus === 'connected'} refreshKey={realtimeRevision.chat} /> : screen === 'conectados' ? <ConnectedClientsPage token={token} connected={socketStatus === 'connected'} refreshKey={realtimeRevision.presence} /> : screen === 'personal' ? <StaffPage token={token} /> : <ConfigurationPage token={token} />}
       </main>
     </div>
   );

@@ -82,3 +82,22 @@ test('registra y desactiva el token FCM del dispositivo autenticado', async () =
     assert.deepEqual(JSON.parse(calls[1].body ?? '{}'), { token });
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('cierra sesión y da de baja las push con el refresh token, sin depender de un JWT vigente', async () => {
+  process.env.EXPO_PUBLIC_API_URL = 'https://api.app-billars.test';
+  const originalFetch = globalThis.fetch;
+  let sent: RequestInit | undefined;
+  globalThis.fetch = async (input, init) => {
+    assert.ok(String(input).endsWith('/api/auth/cliente/logout'));
+    sent = init;
+    return new Response(null, { status: 204 });
+  };
+  try {
+    const { logoutClientSession } = await import('./api');
+    await logoutClientSession('refresh-iter', 'same-phone');
+    assert.deepEqual(JSON.parse(sent?.body as string), {
+      refresh_token: 'refresh-iter', token_notificacion: 'same-phone',
+    });
+    assert.equal(new Headers(sent?.headers).has('Authorization'), false);
+  } finally { globalThis.fetch = originalFetch; }
+});

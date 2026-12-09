@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { clientPresenceRoom, notifyClientPresence } from './presencia.js';
 
 export function configureSockets(io, pool, jwtConfig) {
   io.use(async (socket, next) => {
@@ -29,7 +30,16 @@ export function configureSockets(io, pool, jwtConfig) {
       return;
     }
     socket.join(`usuario:${actor.userId}`);
+    socket.on('disconnect', () => {
+      if (socket.data.presencia_registrada) notifyClientPresence(io, actor.tenantId, 'DESCONECTADO');
+    });
     try { await syncClientSessions(socket, pool, actor); } catch { socket.disconnect(true); return; }
+    if (!socket.connected) return;
+    socket.data.conectado_en = new Date().toISOString();
+    await socket.join(clientPresenceRoom(actor.tenantId));
+    if (!socket.connected) return;
+    socket.data.presencia_registrada = true;
+    notifyClientPresence(io, actor.tenantId, 'CONECTADO');
     socket.on('sesiones:sincronizar', async (ack) => {
       try {
         const sessions = await syncClientSessions(socket, pool, actor);

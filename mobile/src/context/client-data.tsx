@@ -3,6 +3,9 @@ import { createContext, type PropsWithChildren, use, useCallback, useEffect, use
 import { io } from 'socket.io-client';
 import { API_URL, getCurrentTable } from '@/lib/api';
 import { paymentSuccessNotice, type PaymentSuccessNotice } from '@/lib/client-events';
+import { isPaymentForUser } from '@/lib/notification-identity';
+import { paymentNoticeCard } from '@/lib/notification-presentation';
+import { isCurrentNotificationUser, presentForegroundNotice } from '@/lib/notifications';
 import { useSession } from './session';
 import type { CurrentTable } from '@/types';
 
@@ -66,6 +69,7 @@ export function ClientDataProvider({ children }: PropsWithChildren) {
   }, [refresh]);
   useEffect(() => {
     if (!session || !API_URL) return undefined;
+    let active = true;
     const socket = io(API_URL, { path: '/socket.io', auth: { token: session.accessToken } });
     socket.on('connect', () => {
       setConnected(true);
@@ -79,13 +83,16 @@ export function ClientDataProvider({ children }: PropsWithChildren) {
     });
     socket.on('cuenta:actualizada', refresh);
     socket.on('pago:exitoso', (payload: unknown) => {
+      if (!active || !isCurrentNotificationUser(session.usuario) || !isPaymentForUser(payload, session.usuario)) return;
       const notice = paymentSuccessNotice(payload);
-      if (notice) setPaymentNotice(notice);
+      if (notice && AppState.currentState === 'active' && !presentForegroundNotice(paymentNoticeCard(notice))) {
+        setPaymentNotice(notice);
+      }
       void refresh();
     });
     socket.on('feed:actualizado', () => setFeedRevision((current) => current + 1));
     socket.on('chat:actualizado', () => setChatRevision((current) => current + 1));
-    return () => { socket.disconnect(); };
+    return () => { active = false; socket.removeAllListeners(); socket.disconnect(); setConnected(false); };
   }, [session, refresh]);
 
   const dismissPaymentNotice = useCallback(() => setPaymentNotice(null), []);

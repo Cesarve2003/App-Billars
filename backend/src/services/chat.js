@@ -8,18 +8,19 @@ export async function listChatMessages(pool, actor, query, clock = () => new Dat
   const now = clock();
   await purgeExpiredChat(pool, actor.tenantId, now);
   const values = [actor.tenantId, now, query.limite + 1, query.offset];
-  const { rows } = await pool.query(`SELECT * FROM (
-      SELECT m.id,m.usuario_id,m.contenido,m.estado,m.fijado,m.creado_en,m.retirado_en,
+  const { rows } = await pool.query(`SELECT m.id,m.usuario_id,m.contenido,m.estado,m.fijado,m.creado_en,m.retirado_en,
         m.motivo_retiro,u.nombre,u.foto_url,
         (SELECT count(*)::int FROM chat_reportes r
           WHERE r.mensaje_id=m.id AND r.estado='PENDIENTE') AS reportes_pendientes
       FROM chat_mensajes m JOIN usuarios u ON u.id=m.usuario_id
       WHERE m.establecimiento_id=$1 AND m.creado_en >= $2::timestamptz - INTERVAL '${RETENTION_DAYS} days'
         AND ($5::boolean OR m.estado='PUBLICADO')
-      ORDER BY m.fijado DESC,m.creado_en DESC,m.id DESC LIMIT $3 OFFSET $4
-    ) recientes ORDER BY fijado DESC,creado_en ASC,id ASC`, [...values, includeModeration]);
+       ORDER BY m.fijado DESC,m.creado_en DESC,m.id DESC LIMIT $3 OFFSET $4`, [...values, includeModeration]);
+  // Retirar el centinela de paginación antes de ordenar; de lo contrario se perdía el mensaje más reciente.
+  const messages = rows.slice(0, query.limite).sort((a, b) => Number(b.fijado) - Number(a.fijado)
+    || new Date(a.creado_en) - new Date(b.creado_en) || a.id.localeCompare(b.id));
   return {
-    mensajes: rows.slice(0, query.limite).map((row) => messageSnapshot(row, actor, includeModeration)),
+    mensajes: messages.map((row) => messageSnapshot(row, actor, includeModeration)),
     paginacion: { limite: query.limite, offset: query.offset, hay_mas: rows.length > query.limite },
   };
 }
@@ -52,7 +53,7 @@ export async function createChatMessage(pool, { actor, input }, clock = () => ne
     const message = await findMessage(client, actor.tenantId, id);
     await enqueueChatEvent(client, actor.tenantId, id, 'MENSAJE_CREADO');
     await client.query('COMMIT');
-    return messageSnapshot(message, actor, false);
+    return messageSnapshot(message, actor, actor.role === 'ADMIN');
   } catch (error) {
     try { await client.query('ROLLBACK'); } catch { /* Conexión perdida. */ }
     throw error;

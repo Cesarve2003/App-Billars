@@ -12,7 +12,7 @@ export async function listFeed(pool, actor, query, clock = () => new Date()) {
       AND p.vigente_desde<=$2 AND p.vigente_hasta>$2
     ORDER BY p.vigente_desde DESC,p.id DESC LIMIT $3 OFFSET $4`,
   [actor.tenantId, now, query.limite + 1, query.offset]);
-  return page(pool, rows, query, now, actor.userId);
+  return { ...await page(pool, rows, query, now, actor.userId), hora_servidor: now.toISOString() };
 }
 
 export async function listPublications(pool, tenantId, query, clock = () => new Date()) {
@@ -27,7 +27,8 @@ export async function listPublications(pool, tenantId, query, clock = () => new 
     FROM publicaciones p JOIN usuarios u ON u.id=p.creado_por JOIN usuarios au ON au.id=p.actualizado_por
     WHERE ${conditions.join(' AND ')} ORDER BY p.creado_en DESC,p.id DESC
     LIMIT $${values.length - 1} OFFSET $${values.length}`, values);
-  return page(pool, rows, query, clock(), null);
+  const now = clock();
+  return { ...await page(pool, rows, query, now, null), hora_servidor: now.toISOString() };
 }
 
 export async function registerTournament(pool, { actor, publicationId }, clock = () => new Date()) {
@@ -60,7 +61,7 @@ export async function registerTournament(pool, { actor, publicationId }, clock =
     await audit(client, actor, 'TORNEO_PREINSCRIPCION_REGISTRADA', publicationId, {
       publicacion_id: publicationId, preinscrito_en: now.toISOString(),
     });
-    await enqueueFeedEvent(client, actor.tenantId, publicationId, 'PREINSCRIPCION_REGISTRADA', publication.version);
+    await enqueueFeedEvent(client, actor.tenantId, publicationId, 'PREINSCRIPCION_REGISTRADA', publication.version, publication.titulo);
     await client.query('COMMIT');
     return { publicacion_id: publicationId, estado: 'ACTIVA', preinscrito_en: now.toISOString(), repetida: false };
   } catch (error) {
@@ -86,7 +87,7 @@ export async function cancelTournamentRegistration(pool, { actor, publicationId 
     await audit(client, actor, 'TORNEO_PREINSCRIPCION_CANCELADA', publicationId, {
       publicacion_id: publicationId, cancelado_en: now.toISOString(),
     });
-    await enqueueFeedEvent(client, actor.tenantId, publicationId, 'PREINSCRIPCION_CANCELADA', publication.version);
+    await enqueueFeedEvent(client, actor.tenantId, publicationId, 'PREINSCRIPCION_CANCELADA', publication.version, publication.titulo);
     await client.query('COMMIT');
     return { publicacion_id: publicationId, estado: 'CANCELADA', cancelado_en: now.toISOString() };
   } catch (error) {
@@ -122,7 +123,7 @@ export async function createPublication(pool, storage, { actor, input, image }, 
     }
     const publication = snapshot(await findPublication(client, publicationId, actor.tenantId), now);
     await audit(client, actor, 'PUBLICACION_CREADA', publicationId, publication);
-    await enqueueFeedEvent(client, actor.tenantId, publicationId, 'CREADA', publication.version);
+    await enqueueFeedEvent(client, actor.tenantId, publicationId, 'CREADA', publication.version, publication.titulo);
     commitAttempted = true;
     await client.query('COMMIT');
     committed = true;
@@ -170,7 +171,7 @@ export async function updatePublication(pool, storage, {
     await audit(client, actor, 'PUBLICACION_ACTUALIZADA', publicationId, {
       anterior: snapshot(previous, now), nueva: publication, imagen_reemplazada: Boolean(image),
     });
-    await enqueueFeedEvent(client, actor.tenantId, publicationId, 'ACTUALIZADA', publication.version);
+    await enqueueFeedEvent(client, actor.tenantId, publicationId, 'ACTUALIZADA', publication.version, publication.titulo);
     commitAttempted = true;
     await client.query('COMMIT');
     committed = true;
@@ -199,7 +200,7 @@ export async function withdrawPublication(pool, { actor, publicationId, input },
     await audit(client, actor, 'PUBLICACION_RETIRADA', publicationId, {
       motivo: input.motivo, anterior: snapshot(previous, now),
     });
-    await enqueueFeedEvent(client, actor.tenantId, publicationId, 'RETIRADA', publication.version);
+    await enqueueFeedEvent(client, actor.tenantId, publicationId, 'RETIRADA', publication.version, publication.titulo);
     await client.query('COMMIT');
     return publication;
   } catch (error) {
@@ -271,14 +272,14 @@ async function audit(client, actor, action, entityId, data) {
     VALUES ($1,$2,$3,$4,$5,$6)`, [randomUUID(), actor.tenantId, actor.userId, action, entityId, JSON.stringify(data)]);
 }
 
-async function enqueueFeedEvent(client, tenantId, publicationId, change, version) {
+async function enqueueFeedEvent(client, tenantId, publicationId, change, version, title) {
   const { rows } = await client.query(`SELECT ue.usuario_id FROM usuarios_establecimientos ue
     JOIN usuarios u ON u.id=ue.usuario_id WHERE ue.establecimiento_id=$1 AND ue.rol='CLIENTE'
       AND ue.activo=TRUE AND u.activo=TRUE`, [tenantId]);
   const id = randomUUID();
   await client.query(`INSERT INTO eventos_pendientes (id,establecimiento_id,evento,payload)
     VALUES ($1,$2,'feed:actualizado',$3)`, [id, tenantId, JSON.stringify({
-    evento_id: id, publicacion_id: publicationId, cambio: change, version,
+    evento_id: id, publicacion_id: publicationId, cambio: change, version, titulo: title,
     destinatarios_usuario_ids: rows.map((row) => row.usuario_id),
   })]);
 }

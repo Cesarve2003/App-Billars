@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { calendarDate, emailAddress, phoneNumber } from './campos.js';
 
 export const categoryParamsSchema = z.object({ categoryId: z.uuid() }).strict();
 export const supplierParamsSchema = z.object({ supplierId: z.uuid() }).strict();
@@ -16,8 +17,8 @@ export const updateCategorySchema = z.object({
 export const createSupplierSchema = z.object({
   nombre: z.string().trim().min(1).max(120),
   contacto: z.string().trim().max(120).nullable().optional(),
-  telefono: z.string().trim().max(40).nullable().optional(),
-  correo: z.email().max(160).nullable().optional(),
+  telefono: phoneNumber.nullable().optional(),
+  correo: emailAddress(160).nullable().optional(),
 }).strict();
 
 export const updateSupplierSchema = createSupplierSchema.partial().extend({
@@ -40,10 +41,7 @@ export const stockEntrySchema = z.object({
   cantidad: z.number().int().min(1).max(1000000),
   proveedor_id: z.uuid(),
   costo_unitario_centavos: z.number().int().min(0).max(100000000),
-  fecha_documento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(
-    (value) => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)),
-    { message: 'La fecha no es válida.' },
-  ).optional(),
+  fecha_documento: calendarDate.optional(),
   observaciones: z.string().trim().min(1).max(1000),
 }).strict();
 

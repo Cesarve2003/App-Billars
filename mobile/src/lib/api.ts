@@ -50,8 +50,10 @@ export function refreshClientSession(refreshToken: string) {
   return postJson<ClientSessionResponse>('/api/auth/cliente/refresh', { refresh_token: refreshToken });
 }
 
-export function logoutClientSession(refreshToken: string) {
-  return postJson<null>('/api/auth/cliente/logout', { refresh_token: refreshToken });
+export function logoutClientSession(refreshToken: string, notificationToken?: string) {
+  return postJson<null>('/api/auth/cliente/logout', {
+    refresh_token: refreshToken, ...(notificationToken ? { token_notificacion: notificationToken } : {}),
+  });
 }
 
 export function getCurrentTable(accessToken: string, signal?: AbortSignal) {
@@ -71,7 +73,7 @@ export function getConsumptionHistory(accessToken: string, signal?: AbortSignal)
 }
 
 export function getFeed(accessToken: string, signal?: AbortSignal) {
-  return requestJson<{ publicaciones: FeedPublication[]; paginacion: { hay_mas: boolean } }>(
+  return requestJson<{ publicaciones: FeedPublication[]; paginacion: { hay_mas: boolean }; hora_servidor?: string }>(
     '/api/feed/publicaciones?limite=50&offset=0', accessToken, signal,
   );
 }

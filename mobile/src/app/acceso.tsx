@@ -11,6 +11,8 @@ import {
 } from '@/lib/client-auth';
 import { useSession } from '@/context/session';
 import { colors, spacing } from '@/theme';
+import { PasswordInput } from '@/components/PasswordInput';
+import { accessValidation } from '@/lib/access-validation';
 
 type Mode = 'login' | 'register' | 'reset';
 
@@ -24,14 +26,10 @@ export default function AccessScreen() {
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
 
   const submit = async () => {
+    if (busy) return;
     setMessage(null);
-    if (!email.trim()) return setMessage({ text: 'Escribe tu correo.', error: true });
-    if (mode !== 'reset' && password.length < 10) {
-      return setMessage({ text: 'La contraseña debe tener al menos 10 caracteres.', error: true });
-    }
-    if (mode === 'register' && name.trim().length < 2) {
-      return setMessage({ text: 'Escribe tu nombre.', error: true });
-    }
+    const validation = accessValidation(mode, { name, email, password });
+    if (validation) return setMessage({ text: validation, error: true });
     setBusy(true);
     try {
       if (mode === 'login') {
@@ -79,13 +77,13 @@ export default function AccessScreen() {
             <ModeButton active={mode === 'login'} label="Ingresar" onPress={() => changeMode('login')} />
             <ModeButton active={mode === 'register'} label="Crear cuenta" onPress={() => changeMode('register')} />
           </View>
-          {mode === 'register' && <TextInput style={styles.input} value={name} onChangeText={setName}
-            placeholder="Nombre y apellido" placeholderTextColor={colors.muted} autoCapitalize="words" textContentType="name" />}
-          <TextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="Correo electrónico"
-            placeholderTextColor={colors.muted} autoCapitalize="none" keyboardType="email-address" textContentType="emailAddress" />
-          {mode !== 'reset' && <TextInput style={styles.input} value={password} onChangeText={setPassword}
-            placeholder="Contraseña" placeholderTextColor={colors.muted} secureTextEntry
-            textContentType={mode === 'register' ? 'newPassword' : 'password'} />}
+          {mode === 'register' && <TextInput accessibilityLabel="Nombre y apellido" style={styles.input} value={name} onChangeText={setName}
+            maxLength={120} editable={!busy} placeholder="Nombre y apellido" placeholderTextColor={colors.muted} autoCapitalize="words" autoComplete="name" />}
+          <TextInput accessibilityLabel="Correo electrónico" style={styles.input} value={email} onChangeText={setEmail} placeholder="Correo electrónico"
+            maxLength={254} editable={!busy} autoCorrect={false} placeholderTextColor={colors.muted} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
+          {mode !== 'reset' && <PasswordInput key={mode} style={styles.input} value={password} onChangeText={setPassword}
+            editable={!busy} placeholder="Contraseña" placeholderTextColor={colors.muted}
+            autoComplete={mode === 'register' ? 'new-password' : 'current-password'} onSubmitEditing={submit} returnKeyType="go" />}
           {message && <Text style={[styles.message, message.error ? styles.error : styles.success]}>{message.text}</Text>}
           <Pressable accessibilityRole="button" disabled={busy || !firebaseConfigured || !API_URL}
             style={[styles.primaryButton, (busy || !firebaseConfigured || !API_URL) && styles.disabled]} onPress={submit}>

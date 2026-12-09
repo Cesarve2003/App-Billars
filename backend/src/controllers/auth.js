@@ -1,4 +1,4 @@
-import { changePassword, login, logout, rotateRefresh } from '../services/auth.js';
+import { changePassword, login, logout, logoutClient, rotateRefresh } from '../services/auth.js';
 import { loginFirebaseClient } from '../services/auth-clientes.js';
 
 const COOKIE = 'app_billars_refresh';
@@ -40,7 +40,7 @@ export function createAuthController({
       pool, jwt, req.validatedBody.refresh_token, metadata(req),
     )),
     clientLogout: async (req, res) => {
-      await logout(pool, req.validatedBody.refresh_token);
+      await logoutClient(pool, req.validatedBody);
       res.status(204).end();
     },
     logout: async (req, res) => {

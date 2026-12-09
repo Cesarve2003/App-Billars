@@ -1,5 +1,5 @@
 import {
-  addPlayer, cancelSession, changeSessionModality, extendSession, listOperationalTables,
+  addPlayer, cancelSession, changeSessionModality, closeSessionWithoutBalance, extendSession, listOperationalTables,
   openSession, pauseSession, readSession, removePlayer, resumeSession, stopSession,
 } from '../services/sesiones.js';
 
@@ -31,6 +31,9 @@ export function createSessionController({ pool }) {
     stop: async (req, res) => res.json({ sesion: await stopSession(pool, {
       actor: req.actor, sessionId: req.params.sessionId,
     }) }),
+    closeWithoutBalance: async (req, res) => res.json(await closeSessionWithoutBalance(pool, {
+      actor: req.actor, sessionId: req.params.sessionId, input: req.validatedBody,
+    })),
     cancel: async (req, res) => res.json({ sesion: await cancelSession(pool, {
       actor: req.actor, sessionId: req.params.sessionId, reason: req.validatedBody.motivo,
     }) }),

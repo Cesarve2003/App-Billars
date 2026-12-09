@@ -32,7 +32,9 @@
         "expo-notifications",
         {
           "color": "#F5C451",
-          "defaultChannel": "tiempo-mesa"
+          "icon": "./assets/notification-icon.png",
+          "largeIcon": "./assets/logo.png",
+          "defaultChannel": "avisos-v1"
         }
       ]
     ],

@@ -1,12 +1,13 @@
 import { z } from 'zod';
+import { queryInteger } from './campos.js';
 
 export const chatMessageParamsSchema = z.object({ messageId: z.uuid() }).strict();
 export const chatUserParamsSchema = z.object({ userId: z.uuid() }).strict();
 export const chatReportParamsSchema = z.object({ reportId: z.uuid() }).strict();
 
 export const chatListSchema = z.object({
-  limite: z.coerce.number().int().min(1).max(100).default(50),
-  offset: z.coerce.number().int().min(0).default(0),
+  limite: queryInteger(1, 100).default(50),
+  offset: queryInteger(0).default(0),
 }).strict();
 
 export const chatReportListSchema = chatListSchema.extend({

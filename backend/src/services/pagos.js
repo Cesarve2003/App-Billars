@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { assert } from '../errors.js';
 import { findSession, findConsumptions } from '../models/cuentas.js';
 import { accountSnapshot, accountSnapshotWithPlayers } from './cuentas.js';
+import { enqueuePushNotifications } from './notificaciones.js';
 
 export function requestHash(sessionId, input, imageHash) {
   return createHash('sha256').update(JSON.stringify({
@@ -193,7 +194,7 @@ export async function registerPayment(pool, storage, {
       const recipients = player?.usuario_id
         ? [player.usuario_id] : (!allocation.jugador_id ? players.filter((entry) => entry.usuario_id)
           .map((entry) => entry.usuario_id) : []);
-      await enqueuePaymentEvent(client, actor.tenantId, sessionId, paymentId, allocation, recipients, now);
+      await enqueuePaymentEvent(client, actor.tenantId, sessionId, paymentId, allocation, recipients, now, updated);
     }
     commitAttempted = true;
     await client.query('COMMIT');
@@ -372,6 +373,7 @@ export async function registerTransfer(pool, storage, { actor, sessionId, input,
     const paymentEventId = randomUUID();
     await client.query(`INSERT INTO eventos_pendientes (id,establecimiento_id,evento,payload)
       VALUES ($1,$2,'pago:exitoso',$3)`, [paymentEventId, actor.tenantId, JSON.stringify({
+      establecimiento_id: actor.tenantId,
       evento_id: paymentEventId,
       sesion_id: sessionId,
       pago_id: paymentId,
@@ -381,6 +383,8 @@ export async function registerTransfer(pool, storage, { actor, sessionId, input,
       destinatarios_usuario_ids: recipientUserIds,
       validado_en: now.toISOString(),
     })]);
+    await enqueuePaymentPush(client, actor.tenantId, sessionId, paymentId, amount,
+      recipientUserIds, updated, now, null, paymentEventId);
     await storage.save(storageKey, image.buffer);
     storedKey = storageKey;
     // Ante un resultado incierto de COMMIT se conserva la evidencia para reconciliarla.
@@ -450,10 +454,11 @@ async function enqueueAccountEvent(client, tenantId, sessionId, account) {
     JSON.stringify({ evento_id: id, sesion_id: sessionId, version: account.version, cuenta: account })]);
 }
 
-async function enqueuePaymentEvent(client, tenantId, sessionId, paymentId, allocation, recipients, now) {
+async function enqueuePaymentEvent(client, tenantId, sessionId, paymentId, allocation, recipients, now, account) {
   const id = randomUUID();
   await client.query(`INSERT INTO eventos_pendientes (id,establecimiento_id,evento,payload)
     VALUES ($1,$2,'pago:exitoso',$3)`, [id, tenantId, JSON.stringify({
+    establecimiento_id: tenantId,
     evento_id: id, sesion_id: sessionId, pago_id: paymentId,
     numero_comprobante: allocation.metodos.find((method) => method.metodo === 'TRANSFERENCIA')
       ?.numero_comprobante ?? null,
@@ -462,4 +467,20 @@ async function enqueuePaymentEvent(client, tenantId, sessionId, paymentId, alloc
     destinatarios_usuario_ids: recipients,
     validado_en: now.toISOString(),
   })]);
+  await enqueuePaymentPush(client, tenantId, sessionId, paymentId, allocation.monto_centavos,
+    recipients, account, now, allocation.id, id);
+}
+
+async function enqueuePaymentPush(client, tenantId, sessionId, paymentId, amount, recipients, account, now, allocationId, eventId) {
+  await enqueuePushNotifications(client, {
+    tenantId, tipo: 'PAGO_REGISTRADO', titulo: 'Pago registrado',
+    cuerpo: `Se registró un pago de $${(amount / 100).toFixed(2)} en la Mesa ${account.numero_mesa}.`
+      + (account.estado_sesion === 'FINALIZADA' ? ' La cuenta quedó saldada.' : ''),
+    datos: { evento_id: eventId, sesion_id: sessionId, pago_id: paymentId, numero_mesa: account.numero_mesa,
+      monto_centavos: amount,
+      url: account.estado_sesion === 'FINALIZADA' ? '/(app)/historial' : '/(app)/cuenta' },
+    tag: `pago-${paymentId}-${allocationId ?? 'general'}`,
+    claveEvento: `pago:${paymentId}:${allocationId ?? 'general'}`,
+    usuarioIds: recipients, now,
+  });
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ApiError, loginStaff } from '../api.js';
+import PasswordInput from './PasswordInput.jsx';
 
 export default function LoginPage({ onAuthenticated }) {
   const [form, setForm] = useState({ correo: '', password: '' });
@@ -21,9 +22,9 @@ export default function LoginPage({ onAuthenticated }) {
       <span className="eyebrow">Acceso del personal</span>
       <h1>Iniciar sesión</h1>
       <p>Use la cuenta asignada por el administrador del establecimiento.</p>
-      <label>Correo electrónico<input aria-label="Correo electrónico" type="email" autoComplete="username"
+      <label>Correo electrónico<input aria-label="Correo electrónico" type="email" inputMode="email" maxLength={254} autoComplete="username" autoCapitalize="none" spellCheck={false}
         value={form.correo} onChange={(event) => setForm((current) => ({ ...current, correo: event.target.value }))} required /></label>
-      <label>Contraseña<input aria-label="Contraseña" type="password" minLength="10" autoComplete="current-password"
+      <label>Contraseña<PasswordInput aria-label="Contraseña" autoComplete="current-password"
         value={form.password} onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))} required /></label>
       {error && <div className="alert alert-error" role="alert">{error.message}</div>}
       <button className="primary-button" disabled={loading}>{loading ? 'Ingresando…' : 'Ingresar al POS'}</button>

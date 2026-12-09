@@ -56,6 +56,10 @@ const CAMBIOS_DE_MESA = {
     tipo: 'mesa', tono: 'danger', titulo: 'Sesión cancelada',
     descripcion: 'Se canceló la sesión de la mesa.',
   },
+  SESION_CERRADA_SIN_SALDO: {
+    tipo: 'mesa', tono: 'success', titulo: 'Cuenta cerrada sin saldo',
+    descripcion: 'La sesión finalizó sin cobro adicional y la mesa quedó disponible.',
+  },
 };
 
 export function notificacionDesdeEvento(evento, payload = {}) {

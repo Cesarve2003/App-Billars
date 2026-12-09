@@ -3,7 +3,8 @@ import { assert } from '../errors.js';
 import { assertAssignableClient } from './clientes.js';
 import { findConsumptions, findSession } from '../models/cuentas.js';
 import { findTable } from '../models/mesas.js';
-import { accountSnapshot } from './cuentas.js';
+import { accountSnapshot, accountSnapshotWithPlayers } from './cuentas.js';
+import { enqueuePushNotifications, listSessionPushRecipients } from './notificaciones.js';
 
 export async function listOperationalTables(pool, tenantId, clock = () => new Date()) {
   const { rows: tables } = await pool.query(`SELECT id,numero,nombre,activo,estado
@@ -59,9 +60,26 @@ export async function openSession(pool, { actor, tableId, input }, clock = () =>
     ]);
     for (const item of input.jugadores) {
       if (item.usuario_id) await assertAssignableClient(client, actor.tenantId, item.usuario_id, id);
+      const playerId = randomUUID();
       await client.query(`INSERT INTO sesion_jugadores
         (id,sesion_id,establecimiento_id,usuario_id,alias,entrada_en) VALUES ($1,$2,$3,$4,$5,$6)`,
-      [randomUUID(), id, actor.tenantId, item.usuario_id ?? null, item.alias, start]);
+      [playerId, id, actor.tenantId, item.usuario_id ?? null, item.alias, start]);
+      if (item.usuario_id) {
+        await enqueuePushNotifications(client, {
+          tenantId: actor.tenantId,
+          tipo: 'JUGADOR_AGREGADO',
+          titulo: 'Estás en una mesa',
+          cuerpo: `Te asignaron la Mesa ${table.numero} como ${item.alias}.`,
+          datos: {
+            sesion_id: id, mesa_id: tableId, numero_mesa: table.numero, alias: item.alias,
+            url: '/(app)/mesa',
+          },
+          tag: `sesion-${id}-jugador`,
+          claveEvento: `jugador:${playerId}:agregado`,
+          usuarioIds: [item.usuario_id],
+          now,
+        });
+      }
     }
     await client.query("UPDATE mesas SET estado='OCUPADA' WHERE id=$1 AND establecimiento_id=$2", [tableId, actor.tenantId]);
     await audit(client, actor, 'SESION_ABIERTA', id, {
@@ -151,6 +169,20 @@ export async function extendSession(pool, { actor, sessionId, input }, clock = (
       duracion_nueva: duration, motivo: input.motivo,
     });
     await queueTableUpdate(client, actor.tenantId, sessionId, session.mesa_id, 'SESION_EXTENDIDA');
+    await enqueuePushNotifications(client, {
+      tenantId: actor.tenantId,
+      tipo: 'TIEMPO_EXTENDIDO',
+      titulo: 'Tiempo extendido',
+      cuerpo: `Se agregaron ${formatDurationLabel(input.segundos)} a la Mesa ${session.numero_mesa}.`,
+      datos: {
+        sesion_id: sessionId, mesa_id: session.mesa_id, numero_mesa: session.numero_mesa,
+        segundos_agregados: input.segundos, url: '/(app)/mesa',
+      },
+      tag: `sesion-${sessionId}-tiempo`,
+      claveEvento: `sesion:${sessionId}:extendida:${session.version}`,
+      usuarioIds: await listSessionPushRecipients(client, actor.tenantId, sessionId),
+      now: clock(),
+    });
     await client.query('COMMIT');
     return readSession(pool, sessionId, actor.tenantId, clock);
   } catch (error) { await rollback(client); throw error; } finally { client.release(); }
@@ -223,11 +255,28 @@ export async function addPlayer(pool, { actor, sessionId, input }, clock = () =>
       await assertAssignableClient(client, actor.tenantId, input.usuario_id, sessionId);
     }
     const id = randomUUID();
+    const joinedAt = clock();
     await client.query(`INSERT INTO sesion_jugadores
       (id,sesion_id,establecimiento_id,usuario_id,alias,entrada_en) VALUES ($1,$2,$3,$4,$5,$6)`,
-    [id, sessionId, actor.tenantId, input.usuario_id ?? null, input.alias, clock()]);
+    [id, sessionId, actor.tenantId, input.usuario_id ?? null, input.alias, joinedAt]);
     await audit(client, actor, 'JUGADOR_AGREGADO', id, { sesion_id: sessionId, alias: input.alias });
     await queueTableUpdate(client, actor.tenantId, sessionId, session.mesa_id, 'JUGADOR_AGREGADO');
+    if (input.usuario_id) {
+      await enqueuePushNotifications(client, {
+        tenantId: actor.tenantId,
+        tipo: 'JUGADOR_AGREGADO',
+        titulo: 'Te agregaron a una mesa',
+        cuerpo: `Estás en la Mesa ${session.numero_mesa} como ${input.alias}.`,
+        datos: {
+          sesion_id: sessionId, mesa_id: session.mesa_id, numero_mesa: session.numero_mesa,
+          alias: input.alias, url: '/(app)/mesa',
+        },
+        tag: `sesion-${sessionId}-jugador`,
+        claveEvento: `jugador:${id}:agregado`,
+        usuarioIds: [input.usuario_id],
+        now: joinedAt,
+      });
+    }
     await client.query('COMMIT');
     return readSession(pool, sessionId, actor.tenantId, clock);
   } catch (error) { await rollback(client); throw error; } finally { client.release(); }
@@ -260,6 +309,7 @@ export async function stopSession(pool, { actor, sessionId }, clock = () => new 
     assert(['ACTIVA', 'PAUSADA', 'AGOTADA'].includes(session.estado), 409,
       'SESION_NO_DETENIBLE', 'La sesión no se puede detener en su estado actual.');
     const now = clock();
+    const recipients = await listSessionPushRecipients(client, actor.tenantId, sessionId);
     const reason = 'Tiempo detenido desde el POS';
     if (session.estado === 'PAUSADA') {
       await client.query(`UPDATE sesion_pausas SET fin_en=$1,finalizado_por=$2
@@ -275,8 +325,74 @@ export async function stopSession(pool, { actor, sessionId }, clock = () => new 
       WHERE sesion_id=$2 AND establecimiento_id=$3`, [now, sessionId, actor.tenantId]);
     await audit(client, actor, 'SESION_DETENIDA', sessionId, { motivo: reason, hora_fin_facturable: now.toISOString() });
     await queueTableUpdate(client, actor.tenantId, sessionId, session.mesa_id, 'SESION_DETENIDA');
+    await enqueuePushNotifications(client, {
+      tenantId: actor.tenantId,
+      tipo: 'SESION_POR_COBRAR',
+      titulo: 'Tu tiempo terminó',
+      cuerpo: `La Mesa ${session.numero_mesa} está lista para cobrar. Revisa tu cuenta.`,
+      datos: {
+        sesion_id: sessionId, mesa_id: session.mesa_id, numero_mesa: session.numero_mesa,
+        url: '/(app)/cuenta',
+      },
+      tag: `sesion-${sessionId}-cobrar`,
+      claveEvento: `sesion:${sessionId}:por-cobrar`,
+      usuarioIds: recipients,
+      now,
+    });
     await client.query('COMMIT');
     return readSession(pool, sessionId, actor.tenantId, clock);
+  } catch (error) { await rollback(client); throw error; } finally { client.release(); }
+}
+
+export async function closeSessionWithoutBalance(pool, { actor, sessionId, input }, clock = () => new Date()) {
+  assert(['ADMIN', 'CAJERO'].includes(actor.role), 403, 'CIERRE_SOLO_PERSONAL',
+    'Solo el personal puede cerrar una cuenta sin saldo.');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const session = await findSession(client, sessionId, actor.tenantId, true);
+    const now = clock();
+    const consumptions = await findConsumptions(client, sessionId, actor.tenantId);
+    if (session.estado === 'FINALIZADA') {
+      const previous = await client.query(`SELECT id FROM auditoria WHERE establecimiento_id=$1
+        AND entidad_id=$2 AND accion='SESION_CERRADA_SIN_SALDO' LIMIT 1`, [actor.tenantId, sessionId]);
+      assert(previous.rows[0], 409, 'SESION_CERRADA', 'La sesión ya fue finalizada.');
+      // Un reintento nunca vuelve a liberar una mesa que pudo abrirse para otra sesión.
+      const account = await accountSnapshotWithPlayers(client, session, consumptions, actor.tenantId, now);
+      await client.query('COMMIT');
+      return { cuenta: account, sin_cobro: true, repetido: true };
+    }
+    assert(session.estado === 'POR_COBRAR', 409, 'SESION_NO_DETENIDA',
+      'Detenga el tiempo antes de cerrar una cuenta sin saldo.');
+    assert(session.estado_mesa === 'OCUPADA', 409, 'MESA_INCONSISTENTE', 'La mesa requiere revisión.');
+    assert(session.version === input.version_cuenta, 409, 'CUENTA_CAMBIO',
+      'La cuenta cambió. Actualícela antes de cerrar.');
+    const before = accountSnapshot(session, consumptions, now);
+    assert(before.saldo_centavos === 0, 409, 'SALDO_PENDIENTE',
+      'No puede cerrar sin cobro una cuenta con tiempo o consumos pendientes.');
+    await client.query(`UPDATE sesiones_juego SET estado='FINALIZADA',hora_cierre=$1,
+      motivo_cierre=$2,version=version+1 WHERE id=$3 AND establecimiento_id=$4`,
+    [now, input.motivo, sessionId, actor.tenantId]);
+    await client.query(`UPDATE sesion_jugadores SET salida_en=COALESCE(salida_en,$1)
+      WHERE sesion_id=$2 AND establecimiento_id=$3`, [now, sessionId, actor.tenantId]);
+    await client.query(`UPDATE mesas SET estado='DISPONIBLE' WHERE id=$1 AND establecimiento_id=$2`,
+      [session.mesa_id, actor.tenantId]);
+    const updated = await accountSnapshotWithPlayers(client,
+      await findSession(client, sessionId, actor.tenantId), consumptions, actor.tenantId, now);
+    await audit(client, actor, 'SESION_CERRADA_SIN_SALDO', sessionId, {
+      mesa_id: session.mesa_id, numero_mesa: session.numero_mesa, motivo: input.motivo,
+      version_cuenta: input.version_cuenta, saldo_centavos: before.saldo_centavos,
+      total_centavos: before.total_centavos, segundos_facturables: before.segundos_facturables,
+      pagos_previos: updated.pagos.length, hora_cierre: now.toISOString(),
+    });
+    await queueTableUpdate(client, actor.tenantId, sessionId, session.mesa_id, 'SESION_CERRADA_SIN_SALDO');
+    const eventId = randomUUID();
+    await client.query(`INSERT INTO eventos_pendientes (id,establecimiento_id,evento,payload)
+      VALUES ($1,$2,'cuenta:actualizada',$3)`, [eventId, actor.tenantId, JSON.stringify({
+      evento_id: eventId, sesion_id: sessionId, version: updated.version, cuenta: updated,
+    })]);
+    await client.query('COMMIT');
+    return { cuenta: updated, sin_cobro: true, repetido: false };
   } catch (error) { await rollback(client); throw error; } finally { client.release(); }
 }
 
@@ -329,6 +445,14 @@ async function queueTableUpdate(client, tenantId, sessionId, tableId, change) {
     evento_id: eventId, sesion_id: sessionId, mesa_id: tableId, cambio: change,
     destinatarios_usuario_ids: rows.map((row) => row.usuario_id),
   })]);
+}
+
+function formatDurationLabel(seconds) {
+  if (seconds % 60 === 0) {
+    const minutes = seconds / 60;
+    return `${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}`;
+  }
+  return `${seconds} segundos`;
 }
 
 async function rollback(client) {

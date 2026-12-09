@@ -3,6 +3,7 @@ import { assert } from '../errors.js';
 import { findConsumptions, findSession } from '../models/cuentas.js';
 import { findProduct } from '../models/productos.js';
 import { accountSnapshotWithPlayers } from './cuentas.js';
+import { enqueuePushNotifications, listSessionPushRecipients } from './notificaciones.js';
 
 export async function registerConsumption(pool, { actor, sessionId, input }, clock = () => new Date()) {
   const client = await pool.connect();
@@ -46,7 +47,22 @@ export async function registerConsumption(pool, { actor, sessionId, input }, clo
     const eventId = randomUUID();
     await client.query(`INSERT INTO eventos_pendientes (id,establecimiento_id,evento,payload)
       VALUES ($1,$2,'cuenta:actualizada',$3)`, [eventId, actor.tenantId,
-      JSON.stringify({ evento_id: eventId, sesion_id: sessionId, version: account.version, cuenta: account })]);
+      JSON.stringify({ evento_id: eventId, sesion_id: sessionId, cambio: 'CONSUMO_AGREGADO', version: account.version, cuenta: account })]);
+    await enqueuePushNotifications(client, {
+      tenantId: actor.tenantId,
+      tipo: 'CONSUMO_AGREGADO',
+      titulo: 'Consumo agregado a tu mesa',
+      cuerpo: `${input.cantidad} × ${product.nombre} · Mesa ${session.numero_mesa}`,
+      datos: {
+        sesion_id: sessionId, mesa_id: session.mesa_id, numero_mesa: session.numero_mesa,
+        consumo_id: consumptionId, producto: product.nombre, cantidad: input.cantidad,
+        url: '/(app)/cuenta',
+      },
+      tag: `consumo-${consumptionId}`,
+      claveEvento: `consumo:${consumptionId}:agregado`,
+      usuarioIds: await listSessionPushRecipients(client, actor.tenantId, sessionId),
+      now,
+    });
     await client.query('COMMIT');
     return {
       consumo: {
@@ -126,7 +142,22 @@ export async function cancelConsumption(pool, { actor, sessionId, consumptionId,
     const eventId = randomUUID();
     await client.query(`INSERT INTO eventos_pendientes (id,establecimiento_id,evento,payload)
       VALUES ($1,$2,'cuenta:actualizada',$3)`, [eventId, actor.tenantId,
-      JSON.stringify({ evento_id: eventId, sesion_id: sessionId, version: account.version, cuenta: account })]);
+      JSON.stringify({ evento_id: eventId, sesion_id: sessionId, cambio: 'CONSUMO_ANULADO', version: account.version, cuenta: account })]);
+    await enqueuePushNotifications(client, {
+      tenantId: actor.tenantId,
+      tipo: 'CONSUMO_ANULADO',
+      titulo: 'Consumo anulado',
+      cuerpo: `${consumption.nombre_producto} fue retirado de la Mesa ${session.numero_mesa}.`,
+      datos: {
+        sesion_id: sessionId, mesa_id: session.mesa_id, numero_mesa: session.numero_mesa,
+        consumo_id: consumptionId, producto: consumption.nombre_producto,
+        url: '/(app)/cuenta',
+      },
+      tag: `consumo-${consumptionId}`,
+      claveEvento: `consumo:${consumptionId}:anulado`,
+      usuarioIds: await listSessionPushRecipients(client, actor.tenantId, sessionId),
+      now,
+    });
     await client.query('COMMIT');
     return {
       anulacion: { consumo_id: consumptionId, tipo: 'NO_ENTREGADO', motivo: input.motivo, anulado_en: now.toISOString() },

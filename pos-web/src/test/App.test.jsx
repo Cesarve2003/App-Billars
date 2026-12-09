@@ -10,6 +10,36 @@ describe('App', () => {
     sessionStorage.clear();
   });
 
+  it('muestra el cierre de una cuenta en cero sin inventar un pago ni una referencia', async () => {
+    const realtime = createRealtimeHarness();
+    const zero = { ...account, estado_sesion: 'POR_COBRAR', saldo_centavos: 0, total_centavos: 0,
+      tiempo_calculado_centavos: 0, tiempo_cobrado_centavos: 0, tiempo_pagado_centavos: 0,
+      tiempo_saldo_centavos: 0, consumos: [] };
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      if (url.includes('/auth/refresh')) return jsonResponse({ access_token: 'jwt-cajero', usuario: {
+        id: 'cashier', nombre: 'Cajero', rol: 'CAJERO', requiere_cambio_password: false,
+      } });
+      if (url.includes('/mesas/estado')) return jsonResponse({ mesas: [] });
+      if (url.includes('/notificaciones/alertas-pos')) return jsonResponse({ alertas: [] });
+      if (url.includes('/cerrar-sin-saldo')) return jsonResponse({ sin_cobro: true, repetido: false,
+        cuenta: { ...zero, estado_sesion: 'FINALIZADA', estado_mesa: 'DISPONIBLE', version: 4 } });
+      if (url.includes('/cuenta')) return jsonResponse({ cuenta: zero });
+      throw new Error(`URL inesperada: ${url}`);
+    }));
+    const user = userEvent.setup();
+    render(<App socketFactory={realtime.factory} />);
+    await user.click(await screen.findByRole('button', { name: 'Cobros' }));
+    await user.type(screen.getByLabelText('ID de sesión'), zero.sesion_id);
+    await user.click(screen.getByRole('button', { name: 'Cargar cuenta' }));
+    await user.click(await screen.findByRole('button', { name: 'Cerrar cuenta sin saldo' }));
+    await user.type(screen.getByLabelText('Motivo del cierre sin saldo'), 'Sesión breve de prueba');
+    await user.click(screen.getByRole('button', { name: 'Confirmar cierre y liberar mesa' }));
+    expect(await screen.findByText('Cuenta cerrada sin saldo pendiente')).toBeInTheDocument();
+    expect(screen.getByText('No se registró un pago adicional. La mesa quedó disponible.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Sesión finalizada' })).toBeInTheDocument();
+    expect(screen.queryByText(/Pago undefined/)).not.toBeInTheDocument();
+  });
+
   it('carga una cuenta real mediante Authorization Bearer', async () => {
     const realtime = createRealtimeHarness();
     const fetchMock = vi.fn(async (url) => {
@@ -41,6 +71,54 @@ describe('App', () => {
       headers: { Authorization: 'Bearer jwt-cajero' },
     }));
     expect(realtime.factory).toHaveBeenCalledWith('jwt-cajero');
+  });
+
+  it('el cajero puede abrir Chat desde la navegación y recibe mensajes en vivo', async () => {
+    const realtime = createRealtimeHarness();
+    let messages = [];
+    const fetchMock = vi.fn(async (url) => {
+      if (url.includes('/auth/refresh')) return jsonResponse({ access_token: 'jwt-cajero', usuario: {
+        id: 'cashier', nombre: 'Cajero', rol: 'CAJERO', requiere_cambio_password: false,
+      } });
+      if (url.includes('/mesas/estado')) return jsonResponse({ mesas: [] });
+      if (url.includes('/notificaciones/alertas-pos')) return jsonResponse({ alertas: [] });
+      if (url.includes('/chat/mensajes')) return jsonResponse({ mensajes: messages });
+      throw new Error(`URL inesperada: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    render(<App socketFactory={realtime.factory} />);
+    await user.click(await screen.findByRole('button', { name: 'Chat', exact: true }));
+    expect(await screen.findByRole('heading', { name: 'Chat global de jugadores' })).toBeInTheDocument();
+    messages = [{ id: 'message-1', contenido: 'Hola desde el móvil', estado: 'PUBLICADO', fijado: false,
+      creado_en: '2026-12-08T12:00:00Z', autor: { nombre: 'Jugador', foto_url: null } }];
+    realtime.emit('chat:actualizado', { mensaje_id: 'message-1', cambio: 'MENSAJE_CREADO' });
+    expect(await screen.findByText('Hola desde el móvil')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => url.includes('/chat/reportes'))).toBe(false);
+  });
+
+  it('muestra el apartado Conectados y refresca su lista al desconectarse un cliente', async () => {
+    const realtime = createRealtimeHarness();
+    let users = [{ id: 'client-1', nombre: 'Cliente conectado', foto_url: null,
+      conectado_desde: '2026-12-08T12:00:00Z', conexiones: 1 }];
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      if (url.includes('/auth/refresh')) return jsonResponse({ access_token: 'jwt-cajero', usuario: {
+        id: 'cashier', nombre: 'Cajero', rol: 'CAJERO', requiere_cambio_password: false,
+      } });
+      if (url.includes('/mesas/estado')) return jsonResponse({ mesas: [] });
+      if (url.includes('/notificaciones/alertas-pos')) return jsonResponse({ alertas: [] });
+      if (url.includes('/clientes/conectados')) return jsonResponse({ usuarios: users, total: users.length,
+        consultado_en: '2026-12-08T12:01:00Z' });
+      throw new Error(`URL inesperada: ${url}`);
+    }));
+    const interaction = userEvent.setup();
+    render(<App socketFactory={realtime.factory} />);
+    await interaction.click(await screen.findByRole('button', { name: 'Conectados' }));
+    expect(await screen.findByRole('heading', { name: 'Cliente conectado' })).toBeInTheDocument();
+    users = [];
+    realtime.emit('clientes:conexion-actualizada', { cambio: 'DESCONECTADO' });
+    expect(await screen.findByText('No hay clientes conectados a la app en este momento.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Cliente conectado' })).not.toBeInTheDocument();
   });
 
   it('muestra el tratamiento específico de un 401', async () => {

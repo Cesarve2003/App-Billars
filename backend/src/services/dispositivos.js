@@ -40,22 +40,28 @@ export async function deactivateNotificationDevice(pool, { actor, token }, clock
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const { rows } = await client.query(`UPDATE dispositivos_notificacion
-      SET activo=FALSE,desactivado_en=$1,actualizado_en=$1
-      WHERE establecimiento_id=$2 AND usuario_id=$3 AND token=$4
-      RETURNING id,proveedor,plataforma,activo,actualizado_en`, [now, actor.tenantId, actor.userId, token]);
-    if (rows[0]) {
-      await client.query(`UPDATE notificaciones_entregas SET estado='FALLIDA',bloqueo_hasta=NULL,
-        actualizado_en=$1,ultimo_error_codigo='DISPOSITIVO_DESACTIVADO',
-        ultimo_error_mensaje='El cliente cerró sesión o desactivó este dispositivo.'
-        WHERE dispositivo_id=$2 AND estado IN ('PENDIENTE','REINTENTO')`, [now, rows[0].id]);
-    }
+    const result = await deactivateDevice(client, actor, token, now);
     await client.query('COMMIT');
-    return rows[0] ? deviceSnapshot(rows[0]) : { id: null, activo: false };
+    return result;
   } catch (error) {
     try { await client.query('ROLLBACK'); } catch { /* Sin conexión para revertir. */ }
     throw error;
   } finally { client.release(); }
+}
+
+// También se utiliza dentro del cierre autenticado con refresh token, aunque el JWT haya vencido.
+export async function deactivateDevice(client, actor, token, now) {
+  const { rows } = await client.query(`UPDATE dispositivos_notificacion
+    SET activo=FALSE,desactivado_en=$1,actualizado_en=$1
+    WHERE establecimiento_id=$2 AND usuario_id=$3 AND token=$4
+    RETURNING id,proveedor,plataforma,activo,actualizado_en`, [now, actor.tenantId, actor.userId, token]);
+  if (rows[0]) {
+    await client.query(`UPDATE notificaciones_entregas SET estado='FALLIDA',bloqueo_hasta=NULL,
+      actualizado_en=$1,ultimo_error_codigo='DISPOSITIVO_DESACTIVADO',
+      ultimo_error_mensaje='El cliente cerró sesión o desactivó este dispositivo.'
+      WHERE dispositivo_id=$2 AND estado IN ('PENDIENTE','REINTENTO')`, [now, rows[0].id]);
+  }
+  return rows[0] ? deviceSnapshot(rows[0]) : { id: null, activo: false };
 }
 
 export async function listPendingPosAlerts(pool, tenantId) {

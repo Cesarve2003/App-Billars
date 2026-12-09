@@ -8,6 +8,7 @@ import { startOutboxDispatcher } from './sockets/outbox.js';
 import { startNotificationDispatcher } from './services/notificaciones.js';
 import { LocalReceiptStorage } from './storage/local.js';
 import { createFirebaseServices } from './firebase.js';
+import { clientPresenceRoom } from './sockets/presencia.js';
 
 const jwtConfig = { secret: config.jwtSecret, issuer: config.jwtIssuer, audience: config.jwtAudience };
 const firebase = createFirebaseServices(config.firebaseProjectId);
@@ -20,6 +21,7 @@ const dependencies = {
   production: config.production,
   firebaseAuth: firebase.auth,
   mobileTenantId: config.mobileTenantId,
+  getClientSockets: (tenantId) => io.in(clientPresenceRoom(tenantId)).fetchSockets(),
 };
 const app = createApp(dependencies);
 const server = createServer(app);

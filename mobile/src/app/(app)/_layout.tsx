@@ -1,7 +1,10 @@
 import { Tabs } from 'expo-router';
 import { Text, type ColorValue } from 'react-native';
 import { ClientDataProvider } from '@/context/client-data';
+import { useSession } from '@/context/session';
+import { NotificationOverlay } from '@/components/NotificationOverlay';
 import { PaymentSuccessModal } from '@/components/PaymentSuccessModal';
+import { useNotificationNavigation } from '@/hooks/use-notification-navigation';
 import { colors } from '@/theme';
 
 function createTabIcon(value: string) {
@@ -12,8 +15,11 @@ function createTabIcon(value: string) {
 }
 
 export default function AppLayout() {
-  return <ClientDataProvider><Tabs screenOptions={{
+  const { session } = useSession();
+  useNotificationNavigation();
+  return <ClientDataProvider key={`${session?.usuario.establecimiento_id}:${session?.usuario.id}`}><Tabs screenOptions={{
     headerShown: false, tabBarActiveTintColor: colors.primary, tabBarInactiveTintColor: colors.muted,
+    tabBarHideOnKeyboard: true,
     tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border, height: 68, paddingTop: 6 },
     tabBarLabelStyle: { fontSize: 11, fontWeight: '700', paddingBottom: 7 },
   }}>
@@ -23,5 +29,5 @@ export default function AppLayout() {
     <Tabs.Screen name="cuenta" options={{ title: 'Pre-factura', tabBarIcon: createTabIcon('$') }} />
     <Tabs.Screen name="historial" options={{ title: 'Historial', tabBarIcon: createTabIcon('≡') }} />
     <Tabs.Screen name="perfil" options={{ title: 'Perfil', tabBarIcon: createTabIcon('○') }} />
-  </Tabs><PaymentSuccessModal /></ClientDataProvider>;
+  </Tabs><NotificationOverlay /><PaymentSuccessModal /></ClientDataProvider>;
 }
