@@ -8,6 +8,10 @@ export default function AccountView({ account }) {
   const difference = account.tiempo_ajuste_centavos ?? chargedTime - calculatedTime;
   return (
     <section className="card account-card" aria-labelledby="account-title">
+      <header className="account-brand">
+        <img src="/logo-full.png" alt="Cue Control · Billiards App" width="486" height="608" />
+        <span className="eyebrow">Pre-factura digital</span>
+      </header>
       <div className="section-heading">
         <div>
           <span className="eyebrow">Cuenta activa</span>

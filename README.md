@@ -47,7 +47,7 @@ Implementado y probado actualmente:
 - Autenticación móvil Firebase con correo verificado, recuperación y sesión backend rotatoria almacenada en SecureStore.
 - Split Bill monetario por integrante, con importes libres o reparto equitativo.
 - Catálogo/consumo/Kardex y corte de cobro anterior como base evolutiva.
-- Tema visual Dark Luxury y contrato reemplazable `pos-web/public/logo.png`.
+- Identidad visual Cue Control sobre el tema Dark Luxury: logo completo en el acceso POS/móvil y la pre-factura digital; emblema compacto en la cabecera POS y las notificaciones. `pos-web/public/logo-full.png` y `mobile/assets/logo-full.png` conservan el nombre y las proporciones del diseño; los respectivos `logo.png` contienen el emblema sin texto para tamaños pequeños. Los recursos se incluyen localmente, sin depender de una URL externa.
 - Pantallas React de mesas, configuración, catálogo/Kardex y corte inicial de cobros conectadas a la API.
 - PostgreSQL 17 y Redis 8 disponibles localmente mediante Docker Compose.
 

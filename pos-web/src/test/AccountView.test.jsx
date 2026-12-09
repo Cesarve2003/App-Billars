@@ -6,6 +6,8 @@ import { account } from './fixtures.js';
 describe('AccountView', () => {
   it('presenta mesa, saldo y consumos pendientes del servidor', () => {
     render(<AccountView account={account} />);
+    expect(screen.getByRole('img', { name: 'Cue Control · Billiards App' })).toHaveAttribute('src', '/logo-full.png');
+    expect(screen.getByText('Pre-factura digital')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Mesa 4' })).toBeInTheDocument();
     expect(screen.getByText('OCUPADA')).toBeInTheDocument();
     expect(screen.getByText('Agua')).toBeInTheDocument();

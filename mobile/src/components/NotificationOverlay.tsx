@@ -71,8 +71,8 @@ function NotificationCard({ notice, remaining, onDismiss }: {
       transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-22, 0] }) }] }]}>
     <View style={[styles.accent, { backgroundColor: accent }]} />
     <View style={styles.header}>
-      <Image source={require('../../assets/logo.png')} style={styles.logo} accessibilityLabel="App Billars" />
-      <Text style={styles.brand}>APP BILLARS</Text>
+      <Image source={require('../../assets/logo.png')} style={styles.logo} resizeMode="contain" accessibilityLabel="Cue Control" />
+      <Text style={styles.brand}>CUE CONTROL</Text>
       <Text style={styles.now}>{remaining ? `+${remaining} AVISOS` : 'AHORA'}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="Cerrar notificación" onPress={onDismiss}
         style={({ pressed }) => [styles.close, pressed && styles.pressed]}><Text style={styles.closeText}>×</Text></Pressable>
@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
     boxShadow: '0px 12px 32px rgba(0, 0, 0, 0.45)' },
   accent: { position: 'absolute', top: 20, left: 0, width: 3, bottom: 20, borderRadius: 2 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 5 },
-  logo: { width: 22, height: 22, borderRadius: 11 },
+  logo: { width: 28, height: 28, borderRadius: 6 },
   brand: { color: colors.muted, fontSize: 10, letterSpacing: 1.5, fontWeight: '800', flex: 1 },
   now: { color: colors.muted, fontSize: 9, fontWeight: '700', letterSpacing: 0.6 },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: -10 },

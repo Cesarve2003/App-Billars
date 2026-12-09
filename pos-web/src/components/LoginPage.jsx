@@ -18,7 +18,7 @@ export default function LoginPage({ onAuthenticated }) {
 
   return <main className="login-shell">
     <form className="card login-card" onSubmit={submit}>
-      <img className="login-logo" src="/logo.png" alt="" />
+      <img className="login-logo" src="/logo-full.png" alt="Cue Control · Billiards App" width="486" height="608" />
       <span className="eyebrow">Acceso del personal</span>
       <h1>Iniciar sesión</h1>
       <p>Use la cuenta asignada por el administrador del establecimiento.</p>

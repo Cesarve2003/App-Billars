@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
 import { StateMessage } from '@/components/StateMessage';
@@ -10,6 +10,10 @@ export default function AccountScreen() {
   const { current, loading, error, refresh } = useClientData();
   const account = current?.sesion;
   return <Screen title="Pre-factura" subtitle="Detalle completo actualizado por el servidor" refreshing={loading} onRefresh={refresh}>
+    <View style={styles.brandHeader}>
+      <Image source={require('../../../assets/logo-full.png')} style={styles.logo} resizeMode="contain"
+        accessibilityLabel="Cue Control · Billiards App" />
+    </View>
     {error ? <Card><StateMessage title="No se pudo consultar la cuenta" detail={error} /></Card>
       : !account ? <Card><StateMessage loading={loading} title={loading ? 'Consultando cuenta…' : 'No hay una cuenta activa'}
         detail={!loading ? 'Primero debes estar vinculado a una mesa.' : undefined} /></Card>
@@ -63,6 +67,8 @@ const formatDuration = (seconds: number) => {
 };
 
 const styles = StyleSheet.create({
+  brandHeader: { alignItems: 'center', paddingVertical: spacing.sm },
+  logo: { width: 112, height: 140, borderRadius: 8 },
   sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '800', marginBottom: 5 },
   player: { color: colors.text, paddingVertical: 3 },
   line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 5, gap: spacing.md },

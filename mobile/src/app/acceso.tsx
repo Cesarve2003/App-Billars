@@ -67,8 +67,9 @@ export default function AccessScreen() {
   return <SafeAreaView style={styles.safe}>
     <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Image source={require('../../assets/logo.png')} style={styles.logo} />
-        <View style={styles.copy}><Text style={styles.eyebrow}>APP BILLARS</Text>
+        <Image source={require('../../assets/logo-full.png')} style={styles.logo} resizeMode="contain"
+          accessibilityLabel="Cue Control · Billiards App" />
+        <View style={styles.copy}><Text style={styles.eyebrow}>CUE CONTROL</Text>
           <Text style={styles.title}>Tu mesa, en tiempo real</Text>
           <Text style={styles.subtitle}>Ingresa para consultar el cronómetro, consumos y saldo de tu mesa.</Text></View>
 
@@ -122,7 +123,7 @@ function StatusDot({ ready, label }: { ready: boolean; label: string }) {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   container: { flexGrow: 1, justifyContent: 'center', padding: spacing.lg, gap: spacing.lg },
-  logo: { width: 76, height: 76, borderRadius: 38 }, copy: { gap: spacing.sm },
+  logo: { width: 168, height: 210, alignSelf: 'center', borderRadius: 12 }, copy: { gap: spacing.sm },
   eyebrow: { color: colors.primary, fontSize: 12, fontWeight: '900', letterSpacing: 1.8 },
   title: { color: colors.text, fontSize: 35, lineHeight: 40, fontWeight: '900' },
   subtitle: { color: colors.muted, fontSize: 15, lineHeight: 22 },

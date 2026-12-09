@@ -29,6 +29,7 @@ describe('App', () => {
     const user = userEvent.setup();
     render(<App socketFactory={realtime.factory} />);
     await user.click(await screen.findByRole('button', { name: 'Cobros' }));
+    expect(screen.getByRole('link', { name: 'Cue Control, ir al contenido' })).toHaveAttribute('href', '#main');
     await user.type(screen.getByLabelText('ID de sesión'), zero.sesion_id);
     await user.click(screen.getByRole('button', { name: 'Cargar cuenta' }));
     await user.click(await screen.findByRole('button', { name: 'Cerrar cuenta sin saldo' }));

@@ -38,7 +38,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   padding: 0 max(24px, calc((100vw - 1180px) / 2)); background: var(--sidebar); color: var(--ink); border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; gap: 12px; align-items: center; color: inherit; text-decoration: none; }
-.brand-logo { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
+.brand-logo { width: 52px; height: 52px; border-radius: 10px; object-fit: contain; flex-shrink: 0; }
 .brand strong, .brand small { display: block; }
 .brand small { opacity: .65; margin-top: 2px; }
 .api-indicator { font-size: .78rem; color: var(--muted); }
@@ -410,7 +410,9 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .login-card p { margin: -5px 0 5px; color: var(--muted); }
 .login-card label { display: grid; gap: 7px; color: var(--muted); font-size: .8rem; font-weight: 700; }
 .login-card .link-button { justify-self: center; }
-.login-logo { width: 76px; height: 76px; object-fit: cover; border-radius: 50%; }
+.login-logo { width: 160px; max-width: 100%; height: auto; object-fit: contain; justify-self: center; border-radius: 12px; }
+.account-brand { display: grid; justify-items: center; gap: 12px; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.account-brand img { width: 96px; max-width: 100%; height: auto; object-fit: contain; border-radius: 8px; }
 .staff-page { display: grid; gap: 20px; }
 .staff-page > form { max-width: 720px; }
 .staff-list { display: grid; gap: 10px; }
@@ -476,7 +478,7 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .notification-panel::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px;
   background: linear-gradient(90deg, transparent, rgba(245, 196, 81, .55), transparent); }
 .notification-panel-head { display: flex; align-items: center; gap: 11px; padding: 16px 16px 12px; }
-.notification-panel-logo { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); }
+.notification-panel-logo { width: 34px; height: 34px; border-radius: 7px; object-fit: contain; border: 1px solid var(--line); }
 .notification-panel-head strong { display: block; font-size: .95rem; }
 .notification-panel-head small { display: block; color: var(--muted); font-size: .72rem; margin-top: 2px; }
 .notification-panel-close { margin-left: auto; width: 28px; height: 28px; display: grid; place-items: center;

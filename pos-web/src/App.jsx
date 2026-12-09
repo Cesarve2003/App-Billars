@@ -260,9 +260,9 @@ export default function App({ socketFactory = connectPosSocket }) {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <a className="brand" href="#main" aria-label="App Billars, ir al contenido">
+        <a className="brand" href="#main" aria-label="Cue Control, ir al contenido">
           <img className="brand-logo" src="/logo.png" alt="" />
-          <span><strong>App Billars</strong><small>POS · Cobros</small></span>
+          <span><strong>Cue Control</strong><small>POS · Cobros</small></span>
         </a>
         <nav className="topnav" aria-label="Módulos principales">
           <button className={screen === 'mesas' ? 'active' : ''} type="button" onClick={() => setScreen('mesas')}>Mesas</button>
